@@ -9,13 +9,14 @@ from shapely.geometry import box
 from shapely.ops import linemerge, unary_union
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from load_data import ROOT, RAW, CRS, SCENARIOS, load_all, load_neighborhoods  # noqa: E402
+from load_data import ROOT, RAW, CRS, SCENARIOS, load_all, load_neighborhoods, load_weights  # noqa: E402
 
 OUT = ROOT / "docs" / "data"
 OUT.mkdir(parents=True, exist_ok=True)
 VIEW_BBOX = (-71.250, 42.220, -70.800, 42.500)
-STATION_RADIUS_M = 40 
-STATION_MIN_SHARE = 0.25
+FLOOD_STATUS = load_weights()["flood_status"]     # docs/data/weights.json
+STATION_RADIUS_M = FLOOD_STATUS["site_radius_m"]
+STATION_MIN_SHARE = FLOOD_STATUS["under_water_min_share"]
 GROCER_TYPES = {"Supermarket", "Super Store", "Grocery Store", "Specialty Store"}
 
 
@@ -66,10 +67,13 @@ def main():
 
     # ---------------- parcels: owner type (assessing), impervious share (NLCD), share inside the flood extent
     p = parcels.copy()
+    if "significance" not in p.columns:
+        raise SystemExit("parcels.parquet has no significance column: run python map/significance.py first")
+    p["sig"] = p["significance"].round(3)
     p["unpave_candidate"] = p["unpave_candidate"].astype(int)
     for sc in SCENARIOS:
         p[f"ff{sc}"] = p[f"flood_frac_{sc}"].round(2)
-    write("parcels", to_geojson(p, ["owner_type", "impervious_frac", "unpave_candidate", "ff21", "ff36"], tol=0.7))
+    write("parcels", to_geojson(p, ["owner_type", "impervious_frac", "unpave_candidate", "ff21", "ff36", "sig"], tol=0.7))
     write("aoi", to_geojson(load_neighborhoods(), ["name"], tol=1.5))
 
     # ---------------- food stores (USDA SNAP); under water = the store point is inside the flood extent

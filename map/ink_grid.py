@@ -10,9 +10,10 @@ from scipy.spatial import cKDTree
 from shapely.ops import unary_union
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from load_data import ROOT, RAW, CRS, SCENARIOS, load_all 
+from load_data import ROOT, RAW, CRS, SCENARIOS, load_all, load_weights
 
 GROCER_TYPES = {"Supermarket", "Super Store", "Grocery Store", "Specialty Store"}     
+PAVED_MIN = load_weights()["contested_rule"]["paved_min_share"]
 OUT = ROOT / "docs" / "data" / "ink.js"
 SPACINGS = [200, 100, 50]  
 TO_LL = Transformer.from_crs(CRS, 4326, always_xy=True)
@@ -113,10 +114,14 @@ def main():
         share = lambda x: np.nan_to_num(df.assign(_x=np.asarray(x, float) * df["_w"]).groupby("cell")["_x"].sum().reindex(range(n)).values / wsum)
         for sc in SCENARIOS:
             v[f"expo{sc}"] = share(df[f"flood_frac_{sc}"].fillna(0))
-        v["imperv"] = np.clip((share(df["impervious_frac"].fillna(0)) - 0.5) / 0.5, 0, 1)
+        pm = PAVED_MIN                                       # dots start at the public paved threshold (weights.json)
+        v["imperv"] = np.clip((share(df["impervious_frac"].fillna(0)) - pm) / (1 - pm), 0, 1)
         v["unpave"] = share(df["unpave_candidate"].astype(float))
         v["owner"] = share(df["owner_type"].eq("public"))
         v["owner_ex"] = share(df["owner_type"].eq("exempt"))
+        # significance field as two inks: how much nature leads, how much the city leads (they add up to 1)
+        v["sig_n"] = share(1 - df["significance"].fillna(0.5))
+        v["sig_c"] = share(df["significance"].fillna(0.5))
         # point layers: a dot where the feature is
         v["stores"] = in_cell(c, xy_of(stores), s, store_w.values)
         v["assets"] = in_cell(c, xy_of(sites), s)

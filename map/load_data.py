@@ -21,6 +21,14 @@ VULN_COUNT_COLS = ["OlderAdult", "TotChild", "Low_to_No", "LEP", "POC2", "TotDis
 DEM = {"east": PROC / "dem_1m_26986.tif", "west": EXP / "dem_1m_west.tif"}
 
 
+WEIGHTS = ROOT / "docs" / "data" / "weights.json"      # our authored assumptions; the page reads the same file
+
+
+def load_weights():
+    import json
+    return json.loads(WEIGHTS.read_text())
+
+
 def to_crs(gdf):
     if gdf.crs is None:
         gdf = gdf.set_crs(4326)

@@ -11,9 +11,27 @@ uv pip install -r requirements.txt
 
 python map/fetch_extra.py
 python map/pipeline.py dem parcels assets nlcd features score
+python map/significance.py
 python map/export_web.py
 python map/ink_grid.py
 ```
+
+## Our weights
+
+Every weight and threshold we chose lives in [docs/data/weights.json](docs/data/weights.json) (`"status": "draft"`). It holds:
+- each layer's class (natural, urban or contested), with a source and a one-sentence rationale;
+- the public paved rule;
+- the flood status thresholds for stations and substations;
+- the significance field;
+- placeholder node weights and per-zone targets.
+
+The page reads the file directly, so a change to a layer's class or a page-side threshold shows on reload. A change that affects the data needs this rerun:
+
+```sh
+python map/pipeline.py score && python map/significance.py && python map/export_web.py && python map/ink_grid.py
+```
+
+`significance.py` prints the spread of the field and whether each zone meets its target.
 
 Downloads are saved in `data/raw`, and stages skip any file that already exists there. Add `--refresh` to download them again, e.g. `python map/pipeline.py --refresh nlcd features score`. This only refreshes what `pipeline.py` downloads (west parcels, west DEM, assets, NLCD). `fetch_extra.py` keeps its own cache. Refreshing `parcels` pulls the live assessing service, so the parcel count can change.
 

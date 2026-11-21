@@ -12,8 +12,8 @@ from rasterstats import zonal_stats
 from shapely.geometry import box, mapping
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from load_data import (RAW, PROC, EXP, CRS, SCENARIOS, DEM, to_crs, load_aoi, load_neighborhoods, 
-                       load_floods, load_svi)
+from load_data import (RAW, PROC, EXP, CRS, SCENARIOS, DEM, to_crs, load_aoi, load_neighborhoods,
+                       load_floods, load_svi, load_weights)
 
 EXP.mkdir(parents=True, exist_ok=True)
 REFRESH = False                 # set by --refresh: ignore cached downloads and fetch them again
@@ -22,7 +22,6 @@ NODATA = -9999.0
 NLCD_YEARS = (2021, 2001)       # current, and the earliest NLCD year, for change over time
 NLCD_TIF = {y: RAW / f"nlcd_impervious_{y}.tif" for y in NLCD_YEARS}
 NOTEBOOK_IMPERVIOUS = PROC / "impervious_frac_26986.tif"     # East Boston only, from the notebook; kept for comparison
-PAVED_MIN_SHARE = 0.5           # "public paved land": public or tax-exempt owner and at least this impervious share
 PARCEL_SERVICE = "https://gis.boston.gov/arcgis/rest/services/Assessing/Property_Assessment_FY25/MapServer/0"
 PARCEL_FIELDS = "GIS_ID,OWNER,LU,LU_DESC,TOTAL_VALUE,BLDG_VALUE,YR_BUILT"
 AIRFIELD_MIN_AREA_M2 = 100_000
@@ -288,22 +287,23 @@ def stage_score():
     types = hit.groupby("index_right")["asset_type"].agg(lambda x: ", ".join(sorted(set(map(str, x)))))
     feat["asset_types"] = types.reindex(feat.index).fillna("")
     feat["critical_asset"] = feat["asset_types"] != ""
-    public = feat["owner_type"].isin(["public", "exempt"])
-    feat["unpave_candidate"] = public & (feat["impervious_frac"] >= PAVED_MIN_SHARE)
-    compare_methods(feat, public)
+    rule = load_weights()["contested_rule"]                     # docs/data/weights.json
+    public = feat["owner_type"].isin(rule["owner_types"])
+    feat["unpave_candidate"] = public & (feat["impervious_frac"] >= rule["paved_min_share"])
+    compare_methods(feat, public, rule["paved_min_share"])
     feat = feat.drop(columns=[c for c in feat.columns if c.startswith(("depth_", "wse_"))])
     feat.to_parquet(EXP / "parcels.parquet")
     feat.drop(columns="geometry").to_csv(EXP / "parcels.csv", index=False)
     print(f"wrote parcels: {len(feat)} | flooded at 36in: {int((feat.flood_frac_36 > 0).sum())}", flush=True)
 
 
-def compare_methods(feat, public):
+def compare_methods(feat, public, paved_min):
     """East Boston: how the public-paved flag changes between the notebook raster and NLCD 2021."""
     e = feat[(feat["zone"] == "east") & feat["impervious_share_notebook"].notna()]
     if e.empty:
         print("no notebook values to compare"); return
     new = e["unpave_candidate"]
-    old = public[e.index] & (e["impervious_share_notebook"] >= PAVED_MIN_SHARE)
+    old = public[e.index] & (e["impervious_share_notebook"] >= paved_min)
     d = e["impervious_frac"] - e["impervious_share_notebook"]
     print(f"East Boston, {len(e)} parcels: impervious share NLCD 2021 minus notebook: "
           f"mean {d.mean():+.3f}, median abs {d.abs().median():.3f}, |diff| > 0.1 for {int((d.abs() > 0.1).sum())}")

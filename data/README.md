@@ -26,7 +26,7 @@
 
 ## Impervious surface
 
-`impervious_frac` (2021) and `impervious_share_2001` use the same method for all ten neighbourhoods: the mean NLCD percent impervious over every 30 m cell a parcel touches, divided by 100. "Public paved land" (`unpave_candidate`) is a public or tax-exempt owner with `impervious_frac` of at least `PAVED_MIN_SHARE` (0.5, set at the top of `map/pipeline.py`).
+`impervious_frac` (2021) and `impervious_share_2001` use the same method for all ten neighbourhoods: the mean NLCD percent impervious over every 30 m cell a parcel touches, divided by 100. "Public paved land" (`unpave_candidate`) is a parcel whose owner type is in `contested_rule.owner_types` and whose `impervious_frac` is at least `contested_rule.paved_min_share`, both set in [docs/data/weights.json](../docs/data/weights.json).
 
 `impervious_share_notebook` keeps East Boston's old values for comparison. When the method was switched (Nov 2026), East Boston's public paved count stayed at 355, with 4 parcels changing status (2 gained, 2 lost). Rerunning `pipeline.py score` prints this comparison.
 

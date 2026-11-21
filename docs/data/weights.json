@@ -1,0 +1,94 @@
+{
+  "status": "draft",
+  "about": "Our authored assumptions, in one place. Every number here is a DRAFT default for the team to revise. Edit a value, then rerun the scripts listed in 'rebuild' (from the repo root, inside .venv). The page reads this file directly for layer classes, sources and flood thresholds, so a reload picks those up.",
+  "rebuild": "python map/pipeline.py score && python map/significance.py && python map/export_web.py && python map/ink_grid.py",
+
+  "classes": {
+    "natural": "Water and living ground expanding back onto land the city filled and paved.",
+    "urban": "The city's network: nodes and lines whose loss matters by what depends on them.",
+    "contested": "Ground that can change sides: public land that is paved, where the water is coming."
+  },
+
+  "layers": {
+    "f21": { "class": "natural", "in_data": true, "source": "Climate Ready Boston",
+      "rationale": "The nearer claim: where average monthly high tide reaches with 21 in of sea level rise, expected around the 2050s." },
+    "f36": { "class": "natural", "in_data": true, "source": "Climate Ready Boston",
+      "rationale": "The fuller claim: where high tide reaches with 36 in of rise, expected around the 2070s." },
+    "expo": { "class": "natural", "in_data": true, "source": "City of Boston Assessing",
+      "rationale": "How much of each parcel the water claims, so the flood reads parcel by parcel." },
+    "wetlands": { "class": "natural", "in_data": false, "source": "MassDEP Wetlands via MassGIS (proposed)",
+      "rationale": "Salt marsh and wetland are the natural system's own ground and its buffer against surge." },
+    "open_space": { "class": "natural", "in_data": false, "source": "Boston Open Space, Analyze Boston (proposed)",
+      "rationale": "Parks and open land can take water without losing their use." },
+    "tree_canopy": { "class": "natural", "in_data": false, "source": "Boston tree canopy or NLCD Tree Canopy (proposed)",
+      "rationale": "Canopy cools the ground and slows stormwater, so it measures how much of the natural system is still working." },
+    "heat": { "class": "natural", "in_data": false, "source": "Land surface temperature from Landsat (proposed)",
+      "rationale": "Heat shows where paving has displaced the natural system's cooling." },
+    "blueline": { "class": "urban", "in_data": true, "source": "MassGIS MBTA Rapid Transit",
+      "rationale": "Rapid transit stations and lines are the network's spine; a flooded station cuts off everything that depends on it." },
+    "power": { "class": "urban", "in_data": true, "source": "Eversource GIS and EFSB",
+      "rationale": "Substations feed every other node, so one under water can take many down with it." },
+    "assets": { "class": "urban", "in_data": true, "source": "Analyze Boston",
+      "rationale": "Schools, fire and police stations, hospitals and community centres are the services people fall back on." },
+    "stores": { "class": "urban", "in_data": true, "source": "USDA SNAP",
+      "rationale": "Food stores, especially full grocers, are the nodes a neighbourhood eats from." },
+    "imperv": { "class": "urban", "in_data": true, "source": "NLCD 2021",
+      "rationale": "Paved surface is the city's physical claim on the ground." },
+    "unpave": { "class": "contested", "in_data": true, "source": "City of Boston Assessing",
+      "rationale": "Public or tax-exempt land that is mostly paved: ground the city controls and could give back to the water." },
+    "owner": { "class": "contested", "in_data": true, "source": "City of Boston Assessing",
+      "rationale": "Who owns the ground decides who can choose to cede it." },
+    "sig": { "class": "contested", "in_data": true, "source": "City of Boston Assessing",
+      "rationale": "Our significance field: where we say nature should lead, where the city should lead, and the blend between." }
+  },
+
+  "weight_inputs": {
+    "about": "Not map layers on their own any more: inputs to node weights (Prompt 4). Kept reachable under 'Data behind the weights'.",
+    "vuln": { "source": "Climate Ready Boston",
+      "rationale": "People with fewer resources depend more on the nodes near them." },
+    "transit": { "source": "US Census ACS via Esri Living Atlas",
+      "rationale": "Where more people commute by transit, losing a station costs more." },
+    "noveh": { "source": "US Census ACS via Esri Living Atlas",
+      "rationale": "Households without a car cannot route around a lost store or station." }
+  },
+
+  "contested_rule": {
+    "about": "A parcel is public paved land when its owner type is in owner_types and its impervious share is at least paved_min_share.",
+    "paved_min_share": 0.5,
+    "owner_types": ["public", "exempt"]
+  },
+
+  "flood_status": {
+    "about": "When a station or substation counts as under water: at least under_water_min_share of the circle of site_radius_m around it is inside the flood extent.",
+    "site_radius_m": 40,
+    "under_water_min_share": 0.25
+  },
+
+  "significance_field": {
+    "about": "Per parcel, from 0 (nature leads) to 1 (city leads). Nature leads within nature_band_m of the current shoreline. The city leads within city_buffer_m of an anchor. Between the two zones the value blends linearly: beyond_band / (beyond_band + beyond_buffer). Where a parcel is in both zones it gets overlap_value.",
+    "shoreline": "Edge of the land outline from census tract land boundaries (data/raw/land_tracts.parquet). Distances are measured from the nearest edge of each parcel.",
+    "nature_band_m": 150,
+    "city_buffer_m": 200,
+    "overlap_value": 0.5,
+    "city_anchors": {
+      "critical_facilities": true,
+      "transit_stations": true,
+      "substations": false
+    },
+    "transit_min_node_weight": 0.5
+  },
+
+  "node_weights": {
+    "status": "placeholder: Prompt 4 fills these from the network and the weight inputs",
+    "transit_stations": { "default": 1.0, "by_name": {} },
+    "substations": { "default": 1.0, "by_name": {} },
+    "critical_facilities": { "school": 1.0, "fire_station": 1.0, "police": 1.0, "hospital": 1.0, "community_centre": 1.0 },
+    "food_stores": { "supermarket": 1.0, "grocer": 1.0, "convenience": 1.0 }
+  },
+
+  "targets": {
+    "about": "The balance we want in each zone of the significance field. Natural share = pervious share of parcel area (1 - NLCD 2021 impervious); urban share = impervious share. Area-weighted over the parcels in the zone.",
+    "seaward_band": { "zone": "nature", "natural_share_min": 0.7 },
+    "critical_buffers": { "zone": "city", "urban_share_min": 0.7 }
+  }
+}

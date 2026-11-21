@@ -3,8 +3,18 @@
    Atlas view     = no tiles, the same layers drawn in a print language.
    Ink view       = Overprint: the same layers again, as halftone dots on a grid (docs/overprint.js).
    One list of layer toggles drives all three views.
-   Data comes from docs/data/*.js (built by map/export_web.py) as window.EB.<name>. */
-(function () {
+   Data comes from docs/data/*.js (built by map/export_web.py) as window.EB.<name>.
+   Our authored assumptions come from docs/data/weights.json: each layer's class (natural, urban, contested),
+   its source and rationale, and the thresholds the page shows. The page waits for that file before it starts. */
+fetch("data/weights.json", { cache: "no-cache" })
+  .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+  .then(main)
+  .catch((err) => {
+    console.error(err);
+    document.body.insertAdjacentHTML("beforeend", `<div class="load-error">Could not load data/weights.json (${String(err.message).replace(/</g, "&lt;")}).</div>`);
+  });
+
+function main(W) {
   const D = window.EB, S = D.stats;
   const $ = (s) => document.querySelector(s);
 
@@ -13,9 +23,13 @@
     ink: "#1d3557", paper: "#f3eee2", land: "#fbf8f0", street: "#b9b1a0", parcelPale: "#ddd5c4",
     flood21: "#08519c", flood36: "#4292c6",      // both can show at once: +21 in is drawn on top, darker, inside the wider +36 in area
     // walk to nearest grocer: blue = close, gray = middle, warm = far / cut off / flooded
+    // colours follow the class in weights.json: natural = cool, urban = warm and dark, contested = one orange accent
     imperv: ["#f1efe9", "#d4cfc4", "#a8a193", "#6f6a60", "#2f2c27"],     // grey ramp: pavement, light to dark
-    people: ["#ece9fb", "#c5bdf2", "#9085e9", "#6250d6", "#3a2c93"],
-    owner: { public: "#2b8cbe", exempt: "#9e9ac8", private: "#c4c4c0" },
+    people: ["#ece9fb", "#c5bdf2", "#9085e9", "#6250d6", "#3a2c93"],     // data behind the weights: muted violet, outside both families
+    owner: { public: "#8c8577", exempt: "#bdb5a3", private: "#e4e0d6" },  // neutral stone: context for the contested rule
+    contested: "#ff6a00",
+    sig: ["#17695c", "#7fb7a4", "#ece6d6", "#b07a5a", "#5a2410"],        // 0 nature leads (cool) to 1 city leads (warm, dark)
+    grocer: "#8d4b2f", convenience: "#c9a48c",
     critical: "#d03b3b", blueLine: "#003da5", power: "#b7791f",
     expo: ["#cde2fb", "#86b6ef", "#3987e5", "#1c5cab", "#0d366b"],
     lines: { red: "#da291c", orange: "#ed8b00", blue: "#003da5", green: "#00843d", silver: "#7c878e", other: "#5b6770" },     // MBTA line colours
@@ -23,23 +37,34 @@
   const SLR_LABEL = { 0: "today", 21: "at +21 in, 2050s", 36: "at +36 in, 2070s" };
 
   // ------------------------------------------------------------------ layer toggles (one list, all views)
-  // each entry: [key, label, data sources]; the map credits are built from the sources (see SOURCES below)
-  const CRB = "Climate Ready Boston", ASSESS = "City of Boston Assessing", NLCD = "NLCD 2021", ACS = "US Census ACS via Esri Living Atlas";
-  const GROUPS = [
-    ["Flooding", [["f21", "High tide at +21 in (2050s)", [CRB]], ["f36", "High tide at +36 in (2070s)", [CRB]], ["assets", "Critical assets", ["Analyze Boston"]], ["unpave", "Public paved land", [ASSESS, NLCD]]]],
-    ["Food", [["stores", "Food stores", ["USDA SNAP"]]]],
-    ["Movement", [["blueline", "Subway and Silver Line", ["MassGIS MBTA Rapid Transit"]]]],
-    ["Energy", [["power", "Electrical substations", ["Eversource GIS and EFSB"]]]],
-  ];
-  // layers that colour the same shapes cannot stack, so they are offered as one choice each
-  const PICKS = [
-    ["Colour parcels by", "pf", [["expo", "Flood exposure", [ASSESS, CRB]], ["imperv", "Impervious surface", [ASSESS, NLCD]], ["owner", "Owner type", [ASSESS]]]],
-    ["Colour census tracts by", "tf", [["vuln", "Social vulnerability", [CRB]], ["transit", "Workers who commute by transit", [ACS]], ["noveh", "Households with no car", [ACS]]]],
-  ];
+  // What each layer is on screen. Its class (the heading it sits under), source and rationale come from weights.json,
+  // so moving a layer to another class there moves it in the panel and legend. "check" layers stack; "fill" layers
+  // colour the parcels, so only one shows at a time.
+  const LAYER_UI = {
+    f21: { label: "High tide at +21 in (2050s)", kind: "check" },
+    f36: { label: "High tide at +36 in (2070s)", kind: "check" },
+    expo: { label: "Flood exposure", kind: "fill" },
+    wetlands: { label: "Wetlands" }, open_space: { label: "Open space" }, tree_canopy: { label: "Tree canopy" }, heat: { label: "Heat" },
+    blueline: { label: "Subway and Silver Line", kind: "check" },
+    power: { label: "Electrical substations", kind: "check" },
+    assets: { label: "Critical facilities", kind: "check" },
+    stores: { label: "Food stores", kind: "check" },
+    imperv: { label: "Impervious surface", kind: "fill" },
+    unpave: { label: "Public paved land", kind: "check" },
+    owner: { label: "Owner type", kind: "fill" },
+    sig: { label: "Who leads: nature or city", kind: "fill" },
+  };
+  // census tract data: inputs to node weights now, not map layers of their own (kept under "Data behind the weights")
+  const INPUT_UI = { vuln: "Social vulnerability", transit: "Workers who commute by transit", noveh: "Households with no car" };
+  const CLASSES = [["natural", "Natural"], ["urban", "Urban"], ["contested", "Contested"]];
+  const cls = (k) => (W.layers[k] || {}).class || "data";
+  const LIVE = Object.keys(W.layers).filter((k) => W.layers[k].in_data && LAYER_UI[k] && LAYER_UI[k].kind);
+  Object.keys(W.layers).filter((k) => W.layers[k].in_data && !(LAYER_UI[k] && LAYER_UI[k].kind)).forEach((k) => console.warn(`weights.json layer "${k}" has data but no drawing yet`));
+  const FILL_KEYS = LIVE.filter((k) => LAYER_UI[k].kind === "fill"), TRACT_KEYS = Object.keys(INPUT_UI);
+  const GROUP_KEYS = { pf: FILL_KEYS, tf: TRACT_KEYS };
   // drawn whatever is ticked: neighbourhood outline and streets (Analyze Boston), land and water (census tract boundaries), the satellite x-ray
-  const BASE_SOURCES = ["Analyze Boston", ACS, "Esri World Imagery"];
-  const LAYERS = GROUPS.flatMap((g) => g[1]).concat(PICKS.flatMap((g) => g[2]));
-  const SOURCES = [...new Set(BASE_SOURCES.concat(LAYERS.flatMap((l) => l[2])))].join(" · ");
+  const BASE_SOURCES = ["Analyze Boston", "US Census ACS via Esri Living Atlas", "Esri World Imagery"];
+  const SOURCES = [...new Set(BASE_SOURCES.concat(LIVE.map((k) => W.layers[k].source), TRACT_KEYS.map((k) => W.weight_inputs[k].source)))].join(" · ");
   const DEFAULT_ON = ["f36", "expo"];          // first glance: the flood and how much of each parcel it covers
 
   // ------------------------------------------------------------------ state (URL params make any state linkable)
@@ -56,9 +81,12 @@
   }
   // the Overprint view uses the same toggles: each layer is one ink (owner type prints two)
   const OP = window.Overprint;
+  OP.configure(W);
   const inkOn = (i) => !!state.on[i.follows || i.k] && !(i.byTide && slr() === "0");
   const slr = () => state.on.f36 ? "36" : state.on.f21 ? "21" : "0";   // scenario the data layers follow: the highest tide ticked
-  LAYERS.forEach(([k]) => { state.on[k] = onList.includes(k); });
+  LIVE.concat(TRACT_KEYS).forEach((k) => { state.on[k] = onList.includes(k); });
+  FILL_KEYS.filter((k) => state.on[k]).slice(1).forEach((k) => { state.on[k] = false; });     // a link can only colour parcels one way
+  TRACT_KEYS.filter((k) => state.on[k]).slice(1).forEach((k) => { state.on[k] = false; });
 
   // ------------------------------------------------------------------ maps
   const GLYPHS = "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf";
@@ -138,7 +166,7 @@
       if (!T.isAtlas) return;
       add({ id: "tide" + s, type: "line", source: "flood" + s, paint: { "line-color": T.etch, "line-width": 1.1, "line-dasharray": [3, 2] } });
     });
-    add({ id: "unpave", type: "line", source: "parcels", filter: ["==", ["get", "unpave_candidate"], 1], paint: { "line-color": "#b25a00", "line-width": 1.8, "line-dasharray": [2, 1.5] } });
+    add({ id: "unpave", type: "line", source: "parcels", filter: ["==", ["get", "unpave_candidate"], 1], paint: { "line-color": C.contested, "line-width": 1.8, "line-dasharray": [2, 1.5] } });
     add({ id: "aoi", type: "line", source: "aoi", paint: T.isAtlas ? { "line-color": "#111", "line-width": 1, "line-dasharray": [0.6, 2.4] } : { "line-color": "#333", "line-width": 1.4, "line-dasharray": [4, 3] } });
     add({ id: "blueline", type: "line", source: "blueline", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": T.line, "line-width": T.isAtlas ? zoomW(1, 2.2, 7) : zoomW(1, 1.6, 5) } });
     add({ id: "assets", type: "circle", source: "assets", paint: { "circle-radius": 4, "circle-color": "#7a1f1f", "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } });
@@ -159,11 +187,12 @@
     const vis = (id, show) => m.getLayer(id) && m.setLayoutProperty(id, "visibility", show ? "visible" : "none");
     ["21", "36"].forEach((k) => { vis("flood" + k, on["f" + k]); vis("tide" + k, T.isAtlas && on["f" + k]); });
 
-    const fill = (on.expo && wet) ? "expo" : on.imperv ? "imperv" : on.owner ? "owner" : null;
+    const fill = (on.expo && wet) ? "expo" : on.imperv ? "imperv" : on.owner ? "owner" : on.sig ? "sig" : null;
     vis("parcels", !!fill); vis("parcels-line", !!fill);
     if (fill === "expo") { m.setPaintProperty("parcels", "fill-color", stepColor("ff" + s, [0.25, 0.5, 0.75, 0.95], C.expo)); m.setPaintProperty("parcels", "fill-opacity", ["case", [">", ["get", "ff" + s], 0.02], 0.9, 0]); }
     if (fill === "imperv") { m.setPaintProperty("parcels", "fill-color", stepColor("impervious_frac", [0.5, 0.7, 0.85, 0.95], C.imperv)); m.setPaintProperty("parcels", "fill-opacity", 0.88); }
     if (fill === "owner") { m.setPaintProperty("parcels", "fill-color", ["match", ["get", "owner_type"], "public", C.owner.public, "exempt", C.owner.exempt, C.owner.private]); m.setPaintProperty("parcels", "fill-opacity", 0.85); }
+    if (fill === "sig") { m.setPaintProperty("parcels", "fill-color", ["interpolate", ["linear"], ["coalesce", ["get", "sig"], 0.5], ...C.sig.flatMap((c, i) => [i / (C.sig.length - 1), c])]); m.setPaintProperty("parcels", "fill-opacity", 0.9); }
     if (T.isAtlas) m.setPaintProperty("parcels-base", "fill-opacity", 1);
 
     vis("svi-fill", on.vuln); vis("tract-fill", on.transit || on.noveh);
@@ -176,7 +205,7 @@
 
     vis("stores", on.stores); vis("stores-label", on.stores);
     const closed = wet ? ["==", ["get", "c" + s], 1] : false;
-    m.setPaintProperty("stores", "circle-color", ["case", closed, T.hole, ["case", ["==", ["get", "grocer"], 1], "#14532d", "#7f9b88"]]);
+    m.setPaintProperty("stores", "circle-color", ["case", closed, T.hole, ["case", ["==", ["get", "grocer"], 1], C.grocer, C.convenience]]);
     m.setPaintProperty("stores", "circle-stroke-color", ["case", closed, C.critical, "#fff"]);
     m.setPaintProperty("stations", "circle-color", T.hole);
     m.setPaintProperty("stations", "circle-stroke-color", T.stationRing);
@@ -199,8 +228,7 @@
     document.querySelectorAll("#seg-lens input").forEach((i) => { i.checked = state.lens === i.dataset.lens; });
     document.querySelectorAll("#controls input[data-k]").forEach((i) => { i.checked = state.on[i.dataset.k]; });
     drawInk();
-    document.querySelectorAll("#controls input[type=radio]").forEach((i) => { i.checked = !!state.on[i.value]; });
-    document.querySelectorAll("#controls .clear").forEach((b) => { b.hidden = !b.dataset.keys.split(",").some((k) => state.on[k]); });
+    document.querySelectorAll("#panel input[type=radio][data-group]").forEach((i) => { i.checked = !!state.on[i.value]; });
     renderLegend();
     writeURL();
   }
@@ -210,47 +238,61 @@
   function drawInk() { if (press && state.view === "ink") press.draw(OP.INKS.filter(inkOn), slr()); }
   function renderControls() {
     controlsFor = state.view;            // the same list in all three views
-    const check = ([k, label]) => `<label class="chk"><input type="checkbox" data-k="${k}"> ${label}</label>`;
-    const pick = ([name, group, items]) => { const keys = items.map(([k]) => k).join(",");
-      return `<div class="grp"><div class="muted small pick-head">${name}<button type="button" class="clear" data-keys="${keys}" title="Clear" aria-label="Clear ${name.toLowerCase()}">&#x2715;</button></div>` + items.map(([k, label]) =>
-        `<label class="chk"><input type="radio" name="${group}" value="${k}" data-keys="${keys}"> ${label}</label>`).join("") + `</div>`; };
-    $("#controls").innerHTML =
-      GROUPS.map(([name, items]) => `<div class="grp"><div class="muted small">${name}</div>${items.map(check).join("")}</div>`).join("") +
-      PICKS.map(pick).join("");
+    const item = (k) => {
+      const L = W.layers[k], ui = LAYER_UI[k] || { label: k.replace(/_/g, " ") }, why = esc(L.rationale);
+      if (!LIVE.includes(k)) return `<label class="chk off" title="${why}"><input type="checkbox" disabled> ${esc(ui.label)} <small>no data yet</small></label>`;
+      if (ui.kind === "fill") return `<label class="chk" title="${why}"><input type="radio" name="pf" value="${k}" data-group="pf"> ${esc(ui.label)} <small>parcel colour</small></label>`;
+      return `<label class="chk" title="${why}"><input type="checkbox" data-k="${k}"> ${esc(ui.label)}</label>`;
+    };
+    $("#controls").innerHTML = CLASSES.map(([c, name]) => {
+      const keys = Object.keys(W.layers).filter((k) => W.layers[k].class === c);
+      return keys.length ? `<div class="grp"><div class="cls-head" title="${esc(W.classes[c])}"><span class="cls-dot ${c}"></span>${name}</div>${keys.map(item).join("")}</div>` : "";
+    }).join("") + `<div class="muted small">One parcel colour at a time; click it again to clear. Weights are a draft (data/weights.json).</div>`;
+    $("#controls-data").innerHTML = `<p class="muted small">${esc(W.weight_inputs.about)}</p>` + TRACT_KEYS.map((k) =>
+      `<label class="chk" title="${esc(W.weight_inputs[k].rationale)}"><input type="radio" name="tf" value="${k}" data-group="tf"> ${INPUT_UI[k]}</label>`).join("");
+    if (TRACT_KEYS.some((k) => state.on[k])) $("#acc-data").open = true;      // a shared link that shows one opens the section
   }
 
   // ------------------------------------------------------------------ panel: legend follows the toggles
   const row = (cls, color, label) => `<div class="lg-row"><span class="sw ${cls}" style="background:${color};border-color:${color}"></span>${label}</div>`;
   const ramp = (colors, lo, hi) => `<div class="ramp">${colors.map((c) => `<i style="background:${c}"></i>`).join("")}</div><div class="ramp-ax"><span>${lo}</span><span>${hi}</span></div>`;
+  // grouped under the same headings as the panel; "data" = the census inputs behind the weights
+  function legendHTML(parts) {
+    const block = (head, items) => items.length ? `<div class="grp"><div class="cls-head">${head}</div>${items.join("")}</div>` : "";
+    return CLASSES.map(([c, name]) => block(`<span class="cls-dot ${c}"></span>${name}`, parts[c])).join("") + block("Data behind the weights", parts.data);
+  }
   function renderLegend() {
+    const parts = { natural: [], urban: [], contested: [], data: [] }, put = (k, html) => parts[cls(k)].push(html);
     if (state.view === "ink") {
-      const act = OP.INKS.filter(inkOn), uniq = act.filter((i, n) => act.findIndex((o) => o.color === i.color) === n);
-      let x = act.map((i) => `<div class="lg-row"><span class="ink-sw" style="background:${i.color}"></span>${i.label}</div>`).join("");
-      $("#legend").innerHTML = act.length ? `<div class="grp">${x}</div><div class="grp muted small">Bigger dot = more of it in that spot.</div>` : `<div class="muted small">Tick a layer to print it.</div>`;
+      OP.INKS.filter(inkOn).forEach((i) => put(i.follows || i.k, `<div class="lg-row"><span class="ink-sw" style="background:${i.color}"></span>${i.label}</div>`));
+      const h = legendHTML(parts);
+      $("#legend").innerHTML = h ? h + `<div class="grp muted small">Bigger dot = more of it in that spot.</div>` : `<div class="muted small">Tick a layer to print it.</div>`;
       $("#legend-panel").style.display = ""; return;
     }
-    const on = state.on, s = slr(), wet = s !== "0", A = state.view === "atlas", T = THEME[state.view]; let h = "";
-    if (on.expo && wet) h += `<div class="grp">Flood exposure, share of parcel under water${ramp(C.expo, "a little", "all of it")}</div>`;
-    else if (on.imperv) h += `<div class="grp">Impervious surface, share of parcel${ramp(C.imperv, "under 50%", "over 95%")}</div>`;
-    else if (on.owner) h += `<div class="grp">${row("", C.owner.public, "Public")}${row("", C.owner.exempt, "Tax exempt")}${row("", C.owner.private, "Private")}</div>`;
-    const nVuln = S.meta && S.meta.svi_indicators;      // written by map/export_web.py from the columns actually ranked
-    if (on.vuln) h += `<div class="grp">Social vulnerability: mean of ${nVuln ? nVuln + " " : ""}vulnerability percentile ranks (0-100)${ramp(C.people, "0", "100")}</div>`;
-    if (on.transit) h += `<div class="grp">Workers who commute by transit${ramp(C.people, "under 30%", "over 60%")}</div>`;
-    else if (on.noveh) h += `<div class="grp">Households with no car${ramp(C.people, "under 20%", "over 50%")}</div>`;
-    let g = "";
-    if (on.f21) g += row("", C.flood21, "High tide at +21 in, 2050s");
-    if (on.f36) g += row("", C.flood36, "High tide at +36 in, 2070s");
-    if (on.stores) g += row("dot", "#14532d", "Grocer, larger = supermarket") + row("dot", "#7f9b88", "Convenience store") + (wet ? row("ring", C.critical, "Store under water") : "");
+    const on = state.on, s = slr(), wet = s !== "0", A = state.view === "atlas", T = THEME[state.view];
+    const F = W.significance_field, pm = Math.round(W.contested_rule.paved_min_share * 100);
+    if (on.f21) put("f21", row("", C.flood21, "High tide at +21 in, 2050s"));
+    if (on.f36) put("f36", row("", C.flood36, "High tide at +36 in, 2070s"));
+    if (on.expo && wet) put("expo", `<div class="lg-block">Flood exposure, share of parcel under water${ramp(C.expo, "a little", "all of it")}</div>`);
+    else if (on.imperv) put("imperv", `<div class="lg-block">Impervious surface, share of parcel${ramp(C.imperv, "under 50%", "over 95%")}</div>`);
+    else if (on.owner) put("owner", row("", C.owner.public, "Public") + row("", C.owner.exempt, "Tax exempt") + row("", C.owner.private, "Private"));
+    else if (on.sig) put("sig", `<div class="lg-block">Who leads, draft weights${ramp(C.sig, "nature leads", "city leads")}` +
+      `<div class="muted small">Nature leads within ${F.nature_band_m} m of the shore; the city within ${F.city_buffer_m} m of critical facilities and stations; blended between.</div></div>`);
     if (on.blueline) {                                  // line swatch striped in the colours of the lines actually drawn
       const cols = A ? ["#111"] : [...new Set(D.blueline.features.map((f) => C.lines[f.properties.line] || C.lines.other))];
       const stripe = cols.map((c, i) => `${c} ${i / cols.length * 100}% ${(i + 1) / cols.length * 100}%`).join(",");
-      g += `<div class="lg-row"><span class="sw line" style="border-image:linear-gradient(90deg,${stripe}) 1"></span>Subway and Silver Line</div>` +
-        row("ring", T.stationRing, "Station");
+      put("blueline", `<div class="lg-row"><span class="sw line" style="border-image:linear-gradient(90deg,${stripe}) 1"></span>Subway and Silver Line</div>` + row("ring", T.stationRing, "Station"));
     }
-    if (on.unpave) g += row("line", "#b25a00", "Public paved land");
-    if (on.assets) g += row("dot", "#7a1f1f", "Critical asset");
-    if (on.power) g += row("ring", C.power, "Electrical substation");
-    if (g) h += `<div class="grp">${g}</div>`;
+    if (on.power) put("power", row("ring", C.power, "Electrical substation"));
+    if (on.assets) put("assets", row("dot", "#7a1f1f", "Critical facility"));
+    if (on.stores) put("stores", row("dot", C.grocer, "Grocer, larger = supermarket") + row("dot", C.convenience, "Convenience store") + (wet ? row("ring", C.critical, "Store under water") : ""));
+    const owners = W.contested_rule.owner_types.map((t) => ({ exempt: "tax exempt" }[t] || t)).join(" or ");
+    if (on.unpave) put("unpave", row("line", C.contested, `Public paved land: ${owners}, at least ${pm}% paved`));
+    const nVuln = S.meta && S.meta.svi_indicators;      // written by map/export_web.py from the columns actually ranked
+    if (on.vuln) parts.data.push(`<div class="lg-block">Social vulnerability: mean of ${nVuln ? nVuln + " " : ""}vulnerability percentile ranks (0-100)${ramp(C.people, "0", "100")}</div>`);
+    if (on.transit) parts.data.push(`<div class="lg-block">Workers who commute by transit${ramp(C.people, "under 30%", "over 60%")}</div>`);
+    else if (on.noveh) parts.data.push(`<div class="lg-block">Households with no car${ramp(C.people, "under 20%", "over 50%")}</div>`);
+    const h = legendHTML(parts);
     $("#legend").innerHTML = h;
     $("#legend-panel").style.display = h ? "" : "none";
   }
@@ -286,7 +328,7 @@
   function tip(f) {
     const p = f.properties, s = slr();
     if (f.layer.id === "power-subs") return `<b>${esc(p.name)} substation</b>` +
-      (s !== "0" && p["share_" + s] >= 0.25 ? `<br><span style="color:#b3261e">Under water ${SLR_LABEL[s]}</span>` : "");
+      (s !== "0" && p["share_" + s] >= W.flood_status.under_water_min_share ? `<br><span style="color:#b3261e">Under water ${SLR_LABEL[s]}</span>` : "");
     const kind = esc(ASSET_LABEL[p.asset_type] || p.asset_type);
     if (f.layer.id === "assets") return `<b>${p.name ? esc(p.name) : kind}</b><br>${kind}`;
     if (f.layer.id === "stores") return `<b>${esc(p.name)}</b><br>${esc(p.type)}${s !== "0" && p["c" + s] ? "<br><span style='color:#b3261e'>Under water " + SLR_LABEL[s] + "</span>" : ""}`;
@@ -326,15 +368,15 @@
     seg("#seg-view", "view");
     // two on/off toggles; turning one on turns the other off, both off = no x-ray
     $("#seg-lens").addEventListener("change", (e) => { state.lens = e.target.checked ? e.target.dataset.lens : "off"; apply(); });
-    $("#controls").addEventListener("change", (e) => {
-      const t = e.target;
-      if (t.type === "radio") { t.dataset.keys.split(",").forEach((k) => { state.on[k] = k === t.value; }); apply(); return; }
-      const k = t.dataset.k; if (!k) return;
-      state.on[k] = t.checked; apply();
+    $("#panel-body").addEventListener("change", (e) => {
+      const t = e.target, k = t.dataset.k;
+      if (t.type === "checkbox" && k) { state.on[k] = t.checked; apply(); }
     });
-    $("#controls").addEventListener("click", (e) => {
-      const b = e.target.closest(".clear"); if (!b) return;
-      b.dataset.keys.split(",").forEach((k) => { state.on[k] = false; }); apply();
+    // one choice per group (parcel colour, tract colour); clicking the chosen one again clears it
+    $("#panel-body").addEventListener("click", (e) => {
+      const t = e.target, g = GROUP_KEYS[t.dataset && t.dataset.group]; if (t.type !== "radio" || !g) return;
+      const was = state.on[t.value];
+      g.forEach((k) => { state.on[k] = false; }); state.on[t.value] = !was; apply();
     });
     const root = document.documentElement.style, stage = $("#stage");
     const move = (x, y) => { root.setProperty("--lx", x + "px"); root.setProperty("--ly", y + "px"); };
@@ -350,4 +392,4 @@
     head.addEventListener("click", () => fold(!panel.classList.contains("collapsed")));
     [planner, atlas, ink].forEach((m) => m.on("movestart", (e) => { if (e.originalEvent) fold(true); }));     // user moves only, not the camera sync
   }
-})();
+}

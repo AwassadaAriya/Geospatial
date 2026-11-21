@@ -84,6 +84,14 @@ details summary { cursor: pointer; padding: 2px 0; }
 .pick-head { display: flex; align-items: center; justify-content: space-between; }
 .clear { font: 11px/1 sans-serif; border: 1px solid var(--line); background: var(--surface); color: var(--text-2); border-radius: 4px;
   width: 18px; height: 18px; padding: 0; cursor: pointer; } .clear:hover { border-color: #111; color: #111; } .clear[hidden] { display: none; } details[open] summary { margin-bottom: 3px; }
+/* the three classes from data/weights.json: panel and legend headings share one dot colour each */
+.cls-head { display: flex; align-items: center; gap: 7px; margin: 0 0 4px; font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text); }
+.cls-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.cls-dot.natural { background: #2b9ed8; } .cls-dot.urban { background: #4a2c20; } .cls-dot.contested { background: #ff6a00; }
+.chk.off { color: var(--text-3); cursor: default; }
+.lg-block { margin: 3px 0 6px; color: var(--text-2); } .lg-block .muted { margin-top: 4px; }
+#controls-data p { margin: 0 0 8px; }
+.load-error { position: fixed; inset: auto 12px 12px 12px; z-index: 20; background: #fff; border: 1px solid #b3261e; color: #b3261e; padding: 10px 12px; border-radius: 8px; }
 .lg-row { display: flex; align-items: center; gap: 8px; margin: 3px 0; color: var(--text-2); }
 .sw { width: 14px; height: 14px; border-radius: 3px; flex: none; border: 1px solid rgba(0,0,0,.08); }
 .sw.dot { border-radius: 50%; width: 10px; height: 10px; margin: 0 2px; } .sw.ring { background: #fff !important; border: 2px solid; border-radius: 50%; width: 11px; height: 11px; }

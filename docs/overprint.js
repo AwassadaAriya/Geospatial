@@ -2,22 +2,29 @@ window.Overprint = (function () {
   // dot values are one digit 0..9 per cell (map/ink_grid.py q()); tip(v) turns that digit back into words for the tooltip
   const about = (v) => `about ${Math.round(v / 9 * 10) * 10}%`;
   const level = (v) => `level ${v} of 9 (9 = highest tract on the map)`;
+  // colours follow the class in docs/data/weights.json: natural = cool (blues, greens), urban = warm and dark
+  // (reds, browns, near-black), contested = one orange accent; the "data behind the weights" keep muted violets
+  let pavedMin = null;     // set by configure() from contested_rule.paved_min_share in weights.json
   const INKS = [
     { k: "f21", label: "High tide at +21 in (2050s)", color: "#2b9ed8", tip: (v) => `${about(v)} of this spot under water` },
     { k: "f36", label: "High tide at +36 in (2070s)", color: "#a9ddf3", tip: (v) => `${about(v)} of this spot under water` },   // lighter: the wider extent, underneath +21 in
-    { k: "assets", label: "Critical assets", color: "#e8443a", tip: () => "Critical asset here" },
-    { k: "unpave", label: "Public paved land", color: "#ff6c2f", tip: (v) => `${about(v)} of parcel area` },
-    { k: "stores", label: "Food stores, larger = supermarket", color: "#ffe14d", tip: (v) => v >= 9 ? "Supermarket here" : v >= 6 ? "Grocer here" : "Convenience store here" },
-    { k: "blueline", label: "Subway and Silver Line, larger = station", color: "#00838a", tip: (v) => v >= 9 ? "Station here" : "Line passes here" },
-    { k: "power", label: "Electrical substations", color: "#4b4038", tip: () => "Substation here" },
     { k: "expo", byTide: true, label: "Flood exposure, share of parcels under water", color: "#1f4fa3", tip: (v) => `${about(v)} of parcel area under water` },
-    { k: "imperv", label: "Impervious surface, over 50%", color: "#8d9096", tip: (v) => `about ${Math.round((50 + 50 * v / 9) / 5) * 5}% of parcel area paved` },
-    { k: "owner", label: "Public land", color: "#00a95c", tip: (v) => `${about(v)} of parcel area` },
-    { k: "owner_ex", follows: "owner", label: "Tax exempt land", color: "#9a6fd1", tip: (v) => `${about(v)} of parcel area` },
-    { k: "vuln", label: "Social vulnerability", color: "#2e2a6b", tip: level },
-    { k: "transit", label: "Workers who commute by transit", color: "#914e72", tip: level },
-    { k: "noveh", label: "Households with no car", color: "#ff62bd", tip: level },
+    { k: "assets", label: "Critical facilities", color: "#c62828", tip: () => "Critical facility here" },
+    { k: "stores", label: "Food stores, larger = supermarket", color: "#8d4b2f", tip: (v) => v >= 9 ? "Supermarket here" : v >= 6 ? "Grocer here" : "Convenience store here" },
+    { k: "blueline", label: "Subway and Silver Line, larger = station", color: "#1f1a17", tip: (v) => v >= 9 ? "Station here" : "Line passes here" },
+    { k: "power", label: "Electrical substations", color: "#9b6b3f", tip: () => "Substation here" },
+    { k: "imperv", get label() { return `Impervious surface, over ${Math.round(pavedMin * 100)}%`; }, color: "#8b7d72",
+      tip: (v) => `about ${Math.round((pavedMin + (1 - pavedMin) * v / 9) * 20) * 5}% of parcel area paved` },
+    { k: "unpave", label: "Public paved land", color: "#ff6a00", tip: (v) => `${about(v)} of parcel area` },
+    { k: "owner", label: "Public land", color: "#b8b2a7", tip: (v) => `${about(v)} of parcel area` },
+    { k: "owner_ex", follows: "owner", label: "Tax exempt land", color: "#d9d3c7", tip: (v) => `${about(v)} of parcel area` },
+    { k: "sig_n", follows: "sig", label: "Nature leads", color: "#2e8b6e", tip: (v) => `nature leads: ${about(v)} of parcel area` },
+    { k: "sig_c", follows: "sig", label: "City leads", color: "#4a2c20", tip: (v) => `city leads: ${about(v)} of parcel area` },
+    { k: "vuln", label: "Social vulnerability", color: "#5b4f8a", tip: level },
+    { k: "transit", label: "Workers who commute by transit", color: "#8a6f9e", tip: level },
+    { k: "noveh", label: "Households with no car", color: "#a993c4", tip: level },
   ];
+  const configure = (W) => { pavedMin = W.contested_rule.paved_min_share; };
   const LEVEL_ZOOMS = [11.7, 13.3];                     // below the first: 200 m grid; between: 100 m; above: 50 m
   // each ink prints slightly out of register, as on a real press
   const OFFSET = INKS.reduce((o, ink, i) => { const a = i * 2.4; o[ink.k] = [Math.cos(a), Math.sin(a)]; return o; }, {});
@@ -68,5 +75,5 @@ window.Overprint = (function () {
     }
     return { draw, at };
   }
-  return { INKS, create };
+  return { INKS, create, configure };
 })();

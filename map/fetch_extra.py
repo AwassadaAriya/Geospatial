@@ -128,6 +128,86 @@ def fetch_streets():
     return p
 
 
+# ---------------- MBTA ridership (MBTA Open Data Portal) and stop coordinates (MBTA V3 API), for map/network.py
+GSE_URL = "https://services1.arcgis.com/ceiitspzDAHrdGO1/arcgis/rest/services/GSE/FeatureServer/0"     # MBTA Gated Station Entries
+ITEM = "https://www.arcgis.com/sharing/rest/content/items/{}/data"
+RAIL_ITEM = "6494749a29c648018820d0e49636205c"      # Fall 2025 MBTA Rail Ridership by Hour, Route/Line, and Stop
+BUS_ITEM = "8daf4a33925a4df59183f860826d29ee"       # MBTA Bus Ridership by Trip, Season, Route/Line, and Stop (zip, 73 MB)
+V3 = "https://api-v3.mbta.com"
+SL_ROUTES = ["741", "742", "743", "746", "749", "751"]     # GTFS route ids of SL1, SL2, SL3, SL4, SL5, SLW
+CACHE = RAW.parent.parent / "cache"                        # big source files stay out of git
+
+
+def _download(url, path):
+    if not path.exists():
+        r = S.get(url, timeout=600); r.raise_for_status(); path.write_bytes(r.content)
+    return path
+
+
+def fetch_ridership():
+    """Weekday trip starts per station for one season (weights.json node_weights.transit_stations.ridership)."""
+    import io, json, zipfile
+    from load_data import load_weights
+    cfg = load_weights()["node_weights"]["transit_stations"]["ridership"]
+    CACHE.mkdir(exist_ok=True)
+
+    # gated entries: daily totals per station, weekdays that are not federal holidays, then the mean
+    p = RAW / "mbta_gated_entries.parquet"
+    if not p.exists():
+        from pandas.tseries.holiday import USFederalHolidayCalendar
+        days = pd.date_range(cfg["gated_from"], cfg["gated_to"], freq="14D").append(pd.DatetimeIndex([cfg["gated_to"]]))
+        stat = json.dumps([{"statisticType": "sum", "onStatisticField": "CAST(gated_entries AS FLOAT)", "outStatisticFieldName": "n"}])
+        rows = []
+        for a, b in zip(days[:-1], days[1:]):          # two weeks at a time stays under the 2000-row limit
+            js = S.get(f"{GSE_URL}/query", params=dict(where=f"service_date >= DATE '{a:%Y-%m-%d}' AND service_date < DATE '{b:%Y-%m-%d}'",
+                       groupByFieldsForStatistics="station_name,service_date", outStatistics=stat, f="json"), timeout=300).json()
+            if "error" in js or js.get("exceededTransferLimit"):
+                raise RuntimeError(f"gated entries {a:%Y-%m-%d}: {js.get('error') or 'too many rows'}")
+            rows += [f["attributes"] for f in js["features"]]
+        g = pd.DataFrame(rows)
+        g["date"] = pd.to_datetime(g["service_date"], unit="ms", utc=True).dt.tz_convert("America/New_York").dt.normalize().dt.tz_localize(None)
+        hol = USFederalHolidayCalendar().holidays(cfg["gated_from"], cfg["gated_to"])
+        g = g[(g["date"].dt.dayofweek < 5) & ~g["date"].isin(hol)]
+        out = g.groupby("station_name").agg(weekday_entries=("n", "mean"), days=("date", "nunique")).reset_index()
+        out["season"] = cfg["season"]
+        out.to_parquet(p); print(f"gated entries: {len(out)} stations, {out.days.max()} weekdays")
+
+    # rail ons per parent station (all rail stops, gated or not), weekday
+    p = RAW / "mbta_rail_ons.parquet"
+    if not p.exists():
+        d = pd.read_csv(_download(ITEM.format(RAIL_ITEM), CACHE / "mbta_rail_ridership.csv"))
+        d = d[(d["season"] == cfg["season"]) & (d["day_type_name"] == "Weekday")]
+        out = d.groupby(["parent_station", "stop_name"])["average_ons"].sum().reset_index(name="weekday_ons")
+        out.to_parquet(p); print(f"rail ons: {len(out)} stations")
+
+    # Silver Line weekday boardings per GTFS stop
+    p = RAW / "mbta_sl_boardings.parquet"
+    if not p.exists():
+        z = zipfile.ZipFile(_download(ITEM.format(BUS_ITEM), CACHE / "mbta_bus_ridership.zip"))
+        name = [n for n in z.namelist() if n.endswith(cfg["season"].replace(" ", "_") + ".csv")][0]
+        d = pd.read_csv(z.open(name), usecols=["GTFS route_id", "GTFS stop_id", "Stop Name", "Day Type", "Boardings"], low_memory=False)
+        d = d[d["GTFS route_id"].astype(str).isin(SL_ROUTES) & (d["Day Type"] == "Wkdy")]
+        out = d.groupby(["GTFS stop_id", "Stop Name"])["Boardings"].sum().reset_index()
+        out.columns = ["stop_id", "stop_name", "weekday_boardings"]; out["stop_id"] = out["stop_id"].astype(str)
+        out.to_parquet(p); print(f"Silver Line boardings: {len(out)} stops")
+
+    # coordinates: rail parent stations and Silver Line stops
+    p = RAW / "mbta_gtfs_stops.parquet"
+    if not p.exists():
+        rows = []
+        sl_ids = pd.read_parquet(RAW / "mbta_sl_boardings.parquet")["stop_id"].astype(str).tolist()     # every stop with boardings
+        for kind, params in (("rail", {"filter[route_type]": "0,1", "include": "parent_station"}), ("silver", {"filter[id]": ",".join(sl_ids)})):
+            js = S.get(f"{V3}/stops", params=params, timeout=120).json()
+            for x in js["data"] + js.get("included", []):
+                a = x["attributes"]
+                if kind == "rail" and a.get("location_type") != 1:
+                    continue                                   # keep parent stations only
+                rows.append({"stop_id": x["id"], "name": a["name"], "kind": kind, "lon": a["longitude"], "lat": a["latitude"]})
+        g = pd.DataFrame(rows).drop_duplicates(["stop_id", "kind"])
+        gpd.GeoDataFrame(g, geometry=gpd.points_from_xy(g.lon, g.lat), crs=4326).to_crs(CRS).to_parquet(p)
+        print(f"GTFS stops: {g.kind.value_counts().to_dict()}")
+
+
 if __name__ == "__main__":
     RAW.mkdir(parents=True, exist_ok=True)
     fetch_snap()
@@ -136,4 +216,5 @@ if __name__ == "__main__":
     fetch_land()
     fetch_mbta()
     fetch_streets()
+    fetch_ridership()
     print("done ->", RAW)

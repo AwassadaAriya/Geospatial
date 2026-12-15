@@ -1,0 +1,136 @@
+a,b,length_m,line
+23 Dry Dock Ave,Tide St,135,SILVER
+23 Dry Dock Ave,27 Dry Dock Ave,193,SILVER
+27 Dry Dock Ave,Black Falcon Ave,129,SILVER
+88 Black Falcon Ave,Black Falcon Ave,120,SILVER
+Airport,Maverick,1021,BLUE
+Airport,Wood Island,848,BLUE
+Airport,Eastern Avenue,1804,SILVER
+Airport,Bellingham Square,3095,SILVER
+Airport,Northern Ave,3595,SILVER
+Airport,Airport Terminal E,1163,SILVER
+Airport,Airport Terminal A,1351,SILVER
+Airport,Harbor St,3418,SILVER
+Airport Terminal A,Airport Terminal B1,479,SILVER
+Airport Terminal A,Harbor St,2794,SILVER
+Airport Terminal A,Airport Terminal E,1257,SILVER
+Airport Terminal A,Northern Ave,3730,SILVER
+Airport Terminal B1,Airport Terminal B2,289,SILVER
+Airport Terminal B2,Airport Terminal C,537,SILVER
+Airport Terminal C,Airport Terminal E,394,SILVER
+Airport Terminal E,Northern Ave,3543,SILVER
+Airport Terminal E,Harbor St,3324,SILVER
+Amory Street,Babcock Street,435,GREEN
+Amory Street,Boston University Central,640,GREEN
+Andrew,Broadway,1385,RED
+Andrew,JFK/UMass,1219,RED
+Aquarium,State,495,BLUE
+Aquarium,Maverick,1562,BLUE
+Arlington,Copley,612,GREEN
+Arlington,Boylston,577,GREEN
+Assembly,Sullivan Square,873,ORANGE
+Assembly,Wellington,1065,ORANGE
+Back Bay,Massachusetts Ave (Orange),1010,ORANGE
+Back Bay,Tufts Medical Center,1030,ORANGE
+Back Of The Hill,Heath Street,176,GREEN
+Back Of The Hill,Riverway,272,GREEN
+Ball Square,Medford/Tufts,1187,GREEN
+Ball Square,Magoun Square,696,GREEN
+Beachmont,Suffolk Downs,842,BLUE
+Beachmont,Revere Beach,1198,BLUE
+Bellingham Square,Chelsea,680,SILVER
+Black Falcon Ave,Design Center,585,SILVER
+Blandford Street,Boston University East,365,GREEN
+Blandford Street,Kenmore,390,GREEN
+Boston University Central,Boston University East,218,GREEN
+Bowdoin,Government Center,298,BLUE
+Box District,Eastern Avenue,746,SILVER
+Box District,Chelsea,1031,SILVER
+Boylston,Park Street,419,GREEN
+Brigham Circle,Fenwood Road,183,GREEN
+Brigham Circle,Longwood Medical Area,385,GREEN
+Broadway,South Station,1286,RED
+Brookline Village,Longwood,1191,GREEN
+Central,Kendall/MIT,1534,RED
+Central,Harvard,1605,RED
+Charles/MGH,Park Street,920,RED
+Charles/MGH,Kendall/MIT,1253,RED
+Chinatown,Tufts Medical Center,332,ORANGE
+Chinatown,Downtown Crossing,385,ORANGE
+Chinatown Gate,Tufts Medical Center,328,SILVER
+Chinatown Gate,Temple Pl @ Washington St,764,SILVER
+Chinatown Gate,Essex St @ Atlantic Ave,437,SILVER
+Chinatown Gate,South Station,508,SILVER
+Community College,North Station,1310,ORANGE
+Community College,Sullivan Square,1361,ORANGE
+Coolidge Corner,Saint Paul Street,359,GREEN
+Copley,Prudential,483,GREEN
+Copley,Hynes Convention Center,702,GREEN
+Courthouse,South Station,730,SILVER
+Courthouse,World Trade Center,510,SILVER
+Davis,Porter,1126,RED
+Design Center,Tide St,199,SILVER
+Downtown Crossing,State,445,ORANGE
+Downtown Crossing,South Station,545,RED
+Downtown Crossing,Park Street,173,RED
+East Berkeley Street,Union Park Street,495,SILVER
+East Berkeley Street,Herald Street,125,SILVER
+East Somerville,Union Square,2010,GREEN
+East Somerville,Lechmere,1207,GREEN
+Essex St @ Atlantic Ave,South Station,120,SILVER
+Essex St @ Atlantic Ave,World Trade Center,1356,SILVER
+Essex St @ Atlantic Ave,Temple Pl @ Washington St,842,SILVER
+Essex St @ Atlantic Ave,Tufts Medical Center,739,SILVER
+Fenway,Longwood,587,GREEN
+Fenway,Saint Marys Street,898,GREEN
+Fenway,Kenmore,908,GREEN
+Fenwood Road,Mission Park,341,GREEN
+Fields Corner,Savin Hill,1606,RED
+Forest Hills,Green Street,1134,ORANGE
+Gilman Square,Magoun Square,1094,GREEN
+Gilman Square,Union Square,1147,gap in line data
+Government Center,State,148,BLUE
+Government Center,Park Street,407,GREEN
+Government Center,Haymarket,387,GREEN
+Green Street,Stony Brook,875,ORANGE
+Harbor St,Northern Ave,10,SILVER
+Harbor St,Tide St,283,SILVER
+Harvard,Porter,1622,RED
+Hawes Street,Kent Street,274,GREEN
+Hawes Street,Saint Marys Street,348,GREEN
+Haymarket,North Station,347,GREEN
+Haymarket,State,409,ORANGE
+Herald Street,Tufts Medical Center,277,SILVER
+Hynes Convention Center,Kenmore,590,GREEN
+JFK/UMass,Savin Hill,1116,RED
+Jackson Square,Stony Brook,754,ORANGE
+Jackson Square,Roxbury Crossing,961,ORANGE
+Kenmore,Saint Marys Street,1036,GREEN
+Kent Street,Saint Paul Street,255,GREEN
+Lechmere,Science Park/West End,907,GREEN
+Lechmere,Union Square,1716,GREEN
+Lenox St,Melnea Cass Blvd,300,SILVER
+Lenox St,West Newton Street,579,SILVER
+Longwood Medical Area,Museum Of Fine Arts,427,GREEN
+Massachusetts Ave (Silver),Worcester Street,187,SILVER
+Massachusetts Ave (Silver),Nubian,1002,SILVER
+Massachusetts Ave (Orange),Ruggles,734,ORANGE
+Melnea Cass Blvd,Nubian,444,SILVER
+Mission Park,Riverway,240,GREEN
+Museum Of Fine Arts,Northeastern,499,GREEN
+North Station,Science Park/West End,761,GREEN
+Northeastern,Symphony,495,GREEN
+Northern Ave,Silver Line Way,26,SILVER
+Orient Heights,Wood Island,1752,BLUE
+Orient Heights,Suffolk Downs,638,BLUE
+Prudential,Symphony,458,GREEN
+Revere Beach,Wonderland,667,BLUE
+Roxbury Crossing,Ruggles,762,ORANGE
+Silver Line Way,World Trade Center,411,SILVER
+South Station,Temple Pl @ Washington St,913,SILVER
+South Station,Tufts Medical Center,810,SILVER
+Temple Pl @ Washington St,Tremont St @ Boylston Station,447,SILVER
+Temple Pl @ Washington St,Tufts Medical Center,498,SILVER
+Tremont St @ Boylston Station,Tufts Medical Center,404,SILVER
+Union Park Street,West Newton Street,232,SILVER
+West Newton Street,Worcester Street,155,SILVER

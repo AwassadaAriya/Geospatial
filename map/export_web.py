@@ -58,6 +58,15 @@ def flood_share(geoms, floods):
     return {sc: (around.intersection(floods[sc].geometry.iloc[0]).area / around.area).round(3).values for sc in SCENARIOS}
 
 
+def network_table(name, index=None):
+    """Results from map/network.py; run it first."""
+    f = ROOT / "data" / "processed" / "network" / name
+    if not f.exists():
+        raise SystemExit(f"missing {f}: run python map/network.py first")
+    t = pd.read_csv(f)
+    return t.set_index(index) if index else t
+
+
 def main():
     d = load_all()
     aoi, parcels, floods, svi, assets = d["aoi"], d["scored"], d["floods"], d["svi"], d["assets"]
@@ -113,7 +122,15 @@ def main():
     for sc, v in flood_share(st.geometry, floods).items():
         st[f"share_{sc}"] = v
         st[f"s{sc}"] = v >= STATION_MIN_SHARE
-    write("stations", to_geojson(st, ["name", "lines", "s21", "s36", "share_21", "share_36"]))
+    # node weight and flood consequence from map/network.py (nearest network station)
+    net = network_table("stations.csv")
+    nst = gpd.GeoDataFrame(net, geometry=gpd.points_from_xy(net.x, net.y), crs=CRS)
+    j = gpd.sjoin_nearest(st[["geometry"]], nst[["weight", "status_21", "status_36", "trips_lost_21", "trips_lost_36", "starts", "geometry"]], max_distance=300)
+    j = j[~j.index.duplicated()]
+    for c in ["weight", "status_21", "status_36", "trips_lost_21", "trips_lost_36", "starts"]:
+        st[c] = j[c].reindex(st.index)
+    write("stations", to_geojson(st, ["name", "lines", "s21", "s36", "share_21", "share_36", "weight", "starts",
+                                      "status_21", "status_36", "trips_lost_21", "trips_lost_36"]))
     print(f"  stations: {len(st)} | under water at 36in: {sorted(st.loc[st.s36, 'name'])}")
 
     # ---------------- electrical substations (team file: only the named rows are substations)
@@ -122,14 +139,29 @@ def main():
     subs = subs[subs.within(view)].rename(columns={"NAME": "name", "ADDRESS": "addr", "SITE_TYPE": "site", "VOLTAGE_CONTEXT": "kv"}).copy()
     for sc, v in flood_share(subs.geometry, floods).items():
         subs[f"share_{sc}"] = v
-    write("power_subs", to_geojson(subs, ["name", "addr", "site", "kv", "share_21", "share_36"]))
+    svc = network_table("substation_service.csv", index="substation")
+    subs["serves_parcels"] = subs["name"].map(svc["parcels_in_study_area"]) if len(svc) else None
+    subs["serves_facilities"] = subs["name"].map(svc["facilities"].fillna("").str.count(";") + 1) if len(svc) else None
+    write("power_subs", to_geojson(subs, ["name", "addr", "site", "kv", "share_21", "share_36", "serves_parcels", "serves_facilities"]))
     print("  substations under water at 36in:", sorted(subs.loc[subs.share_36 >= STATION_MIN_SHARE, "name"]))
 
     # ---------------- critical assets (city facility layers)
     a = assets[assets["asset_type"] != "station"].copy()      # stations are drawn by the transit layer
     a["geometry"] = a.representative_point()
     a = a[a.within(aoi_geom)]
-    write("assets", to_geojson(a, ["name", "asset_type"]))
+    # fallback when a facility floods (map/network.py), matched by location and type
+    fac = network_table("facilities.csv")
+    fb = network_table("facility_fallbacks.csv")
+    fac = gpd.GeoDataFrame(fac, geometry=gpd.points_from_xy(fac.x, fac.y), crs=CRS)
+    j = gpd.sjoin_nearest(a[["asset_type", "geometry"]], fac[["name", "asset_type", "geometry"]].rename(columns={"name": "net_name", "asset_type": "net_type"}), max_distance=10)
+    j = j[(j["asset_type"] == j["net_type"]) & ~j.index.duplicated()]
+    a["net_name"] = j["net_name"].reindex(a.index)
+    a["name"] = a["name"].fillna(a["net_name"])                 # e.g. fire stations get their engine company
+    for sc in SCENARIOS:
+        f = fb[fb["scenario"].astype(str) == sc].drop_duplicates("facility").set_index("facility")
+        a[f"fallback_{sc}"] = a["net_name"].map(f["fallback"])
+        a[f"added_m_{sc}"] = a["net_name"].map(f["added_m_median"])
+    write("assets", to_geojson(a, ["name", "asset_type"] + [f"{k}_{sc}" for sc in SCENARIOS for k in ("fallback", "added_m")]))
 
     # ---------------- ground: land outline, open water, flood extents trimmed to land, engraved shore lines
     land = gpd.read_parquet(RAW / "land_tracts.parquet")

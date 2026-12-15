@@ -1,7 +1,7 @@
 {
   "status": "draft",
   "about": "Our authored assumptions, in one place. Every number here is a DRAFT default for the team to revise. Edit a value, then rerun the scripts listed in 'rebuild' (from the repo root, inside .venv). The page reads this file directly for layer classes, sources and flood thresholds, so a reload picks those up.",
-  "rebuild": "python map/pipeline.py score && python map/significance.py && python map/export_web.py && python map/ink_grid.py",
+  "rebuild": "python map/pipeline.py score && python map/network.py && python map/significance.py && python map/export_web.py && python map/ink_grid.py",
 
   "classes": {
     "natural": "Water and living ground expanding back onto land the city filled and paved.",
@@ -75,15 +75,52 @@
       "transit_stations": true,
       "substations": false
     },
-    "transit_min_node_weight": 0.5
+    "transit_min_node_weight": 0.5,
+    "scale_buffer_by_weight": true,
+    "scaling_about": "When scale_buffer_by_weight is true, each anchor's buffer is city_buffer_m times its node weight (0-1): a weight-1 node gets the full buffer. Stations below transit_min_node_weight do not anchor at all. Station weights come from map/network.py (data/processed/network/stations.csv); facility weights from node_weights.critical_facilities."
   },
 
   "node_weights": {
-    "status": "placeholder: Prompt 4 fills these from the network and the weight inputs",
-    "transit_stations": { "default": 1.0, "by_name": {} },
+    "status": "draft: station weights are computed by map/network.py from the formula below; the rest are still flat placeholders",
+    "transit_stations": {
+      "formula": "weight = sum(coefficient * term) / sum(coefficients of the terms present). Each term is the station's percentile rank (0-1) among network stations. A term with no data for a station is left out and the others rescaled.",
+      "coefficients": { "ridership": 0.5, "betweenness": 0.3, "no_car_share": 0.2 },
+      "ridership": {
+        "about": "Weekday trip starts. Gated stations: gated entries (excludes transfers). Ungated rail stops (Green Line surface): weekday ons. Ungated Silver Line stops: weekday bus boardings. Same season for all three.",
+        "season": "Fall 2025",
+        "gated_from": "2025-09-01",
+        "gated_to": "2025-12-01",
+        "match_radius_m": 150
+      },
+      "catchment_walk_m": 800,
+      "catchment_edge_buffer_m": 50,
+      "merge_same_name_within_m": 300,
+      "by_name": {}
+    },
     "substations": { "default": 1.0, "by_name": {} },
     "critical_facilities": { "school": 1.0, "fire_station": 1.0, "police": 1.0, "hospital": 1.0, "community_centre": 1.0 },
     "food_stores": { "supermarket": 1.0, "grocer": 1.0, "convenience": 1.0 }
+  },
+
+  "transit_consequence": {
+    "about": "Riders whose trips lose a path when flooded stations close. No origin-destination data is published, so trips are modelled: trips from station i to j = starts_i * starts_j / (total starts - starts_i). A trip loses its path if either end is closed or the two ends end up in different parts of the network.",
+    "od_model": "proportional to trip starts at both ends"
+  },
+
+  "facility_fallback": {
+    "about": "For each flooded critical facility, the nearest dry facility of the same group by street distance, with flooded street segments removed. Distances use the City of Boston street centrelines (undirected: walking or emergency routing, one-way rules ignored).",
+    "groups": {
+      "hospital": ["hospital"],
+      "fire": ["fire_station"],
+      "police": ["police"],
+      "school_shelter": ["school", "community_centre"]
+    },
+    "street_flooded_min_share": 0.5
+  },
+
+  "substation_service": {
+    "about": "The substation file has no service territories, so each parcel and facility is assigned to its nearest named substation in a straight line. This is an assumption, not Eversource's actual feeder layout.",
+    "method": "nearest named substation (straight line)"
   },
 
   "targets": {

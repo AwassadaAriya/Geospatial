@@ -10,7 +10,8 @@ uv venv --python 3.12 .venv && source .venv/bin/activate
 uv pip install -r requirements.txt
 
 python map/fetch_extra.py
-python map/pipeline.py dem parcels assets nlcd features score
+python map/pipeline.py dem parcels assets assets_city nlcd features score
+python map/network.py
 python map/significance.py
 python map/export_web.py
 python map/ink_grid.py
@@ -23,12 +24,13 @@ Every weight and threshold we chose lives in [docs/data/weights.json](docs/data/
 - the public paved rule;
 - the flood status thresholds for stations and substations;
 - the significance field;
-- placeholder node weights and per-zone targets.
+- node weights (the station formula and coefficients), the trip model, facility groups and street flooding rule, the substation assumption;
+- per-zone targets.
 
 The page reads the file directly, so a change to a layer's class or a page-side threshold shows on reload. A change that affects the data needs this rerun:
 
 ```sh
-python map/pipeline.py score && python map/significance.py && python map/export_web.py && python map/ink_grid.py
+python map/pipeline.py score && python map/network.py && python map/significance.py && python map/export_web.py && python map/ink_grid.py
 ```
 
 `significance.py` prints the spread of the field and whether each zone meets its target.

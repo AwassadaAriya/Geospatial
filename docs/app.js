@@ -325,17 +325,26 @@ function main(W) {
   // data strings go into popup HTML, so escape them
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const ASSET_LABEL = { school: "School", fire_station: "Fire station", police: "Police station", hospital: "Hospital", community_centre: "Community centre" };
+  const fmt = (n) => Math.round(n).toLocaleString("en-US");
+  const small = (t) => `<br><span class="muted small">${t}</span>`;
   function tip(f) {
-    const p = f.properties, s = slr();
+    const p = f.properties, s = slr(), wet = s !== "0";
+    const red = (t) => `<br><span style="color:#b3261e">${t}</span>`;
     if (f.layer.id === "power-subs") return `<b>${esc(p.name)} substation</b>` +
-      (s !== "0" && p["share_" + s] >= W.flood_status.under_water_min_share ? `<br><span style="color:#b3261e">Under water ${SLR_LABEL[s]}</span>` : "");
+      (wet && p["share_" + s] >= W.flood_status.under_water_min_share ? red(`Under water ${SLR_LABEL[s]}`) : "") +
+      (p.serves_parcels != null ? small(`Nearest substation for ${fmt(p.serves_parcels)} study parcels and ${fmt(p.serves_facilities)} facilities (assumption: straight-line nearest, not Eversource's feeders)`) : "");
     const kind = esc(ASSET_LABEL[p.asset_type] || p.asset_type);
-    if (f.layer.id === "assets") return `<b>${p.name ? esc(p.name) : kind}</b><br>${kind}`;
-    if (f.layer.id === "stores") return `<b>${esc(p.name)}</b><br>${esc(p.type)}${s !== "0" && p["c" + s] ? "<br><span style='color:#b3261e'>Under water " + SLR_LABEL[s] + "</span>" : ""}`;
-    const share = s === "0" ? 0 : Math.round(p["share_" + s] * 100);
-    const txt = s !== "0" && p["s" + s] ? `Under water ${SLR_LABEL[s]}: ${share}% of the station area floods`
+    if (f.layer.id === "assets") return `<b>${p.name ? esc(p.name) : kind}</b><br>${kind}` +
+      (wet && p["fallback_" + s] ? red(`Floods ${SLR_LABEL[s]}`) + `<br>Nearest dry ${kind.toLowerCase()}: ${esc(p["fallback_" + s])}` +
+        (p["added_m_" + s] != null ? `, about ${fmt(p["added_m_" + s])} m further by street for the people it served` : "") : "");
+    if (f.layer.id === "stores") return `<b>${esc(p.name)}</b><br>${esc(p.type)}${wet && p["c" + s] ? red("Under water " + SLR_LABEL[s]) : ""}`;
+    const share = wet ? Math.round(p["share_" + s] * 100) : 0;
+    const txt = wet && p["s" + s] ? `Under water ${SLR_LABEL[s]}: ${share}% of the station area floods`
       : share > 0 ? `Water at the edge ${SLR_LABEL[s]}: ${share}% of the station area floods` : "";
-    return `<b>${esc(p.name)}</b> · ${esc(p.lines)} Line` + (txt ? `<br>${txt}` : "");
+    const cut = wet && p["status_" + s] === "cut off" ? red(`Cut off from the network ${SLR_LABEL[s]}`) : "";
+    const lost = wet && p["trips_lost_" + s] > 0 ? `<br>${fmt(p["trips_lost_" + s])} modelled weekday trips to or from here lose a path` : "";
+    const node = p.weight != null ? small(`Node weight ${p.weight.toFixed(2)} (draft)` + (p.starts != null ? ` · ${fmt(p.starts)} weekday trip starts` : "")) : "";
+    return `<b>${esc(p.name)}</b> · ${esc(p.lines)} Line` + (txt ? `<br>${txt}` : "") + cut + lost + node;
   }
 
   // ------------------------------------------------------------------ wiring

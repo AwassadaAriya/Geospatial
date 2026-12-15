@@ -175,25 +175,31 @@ def ckan_geojson(slug):
     return pkg["title"], url, g
 
 
-def stage_assets():
-    p = RAW / "assets_study.parquet"
+def stage_assets_city():
+    """The same facility layers for all of Boston, unclipped, so a flooded facility can fall back to one outside the study area."""
+    stage_assets(RAW / "assets_city.parquet", study=None)
+
+
+def stage_assets(p=RAW / "assets_study.parquet", study="aoi"):
     if cached(p):
-        print("assets exist"); return
-    study = load_aoi().buffer(200).geometry.iloc[0]
+        print(p.name, "exists"); return
+    study = load_aoi().buffer(200).geometry.iloc[0] if study == "aoi" else None
     parts = []
     for kind, slugs in ASSET_DATASETS.items():
         for slug in slugs:
             title, url, g = ckan_geojson(slug)
             g = to_crs(g)
             g["geometry"] = g.representative_point()
-            namecol = next((c for c in g.columns if c.upper() in ("NAME", "SCH_NAME", "FACILITY", "BLDG_NAME", "STATION", "LOCATION", "SITE")), None)
+            namecol = next((c for c in g.columns if c.upper() in ("NAME", "SCH_NAME", "FACILITY", "BLDG_NAME", "STATION", "LOCATION", "SITE", "LOCNAME")), None)
             g = gpd.GeoDataFrame({"name": g[namecol].values if namecol else [None] * len(g), "asset_type": [kind] * len(g),
                                   "source": [title] * len(g)}, geometry=g.geometry.values, crs=CRS)
-            g = g[g.within(study)]
-            print(f"  {title}: {len(g)} in study area  ({url[:80]})", flush=True)
+            if study is not None:
+                g = g[g.within(study)]
+            print(f"  {title}: {len(g)} kept  ({url[:80]})", flush=True)
             parts.append(g)
     st = gpd.read_parquet(RAW / "mbta_stops.parquet").to_crs(CRS)
-    st = st[st.within(study)]
+    if study is not None:
+        st = st[st.within(study)]
     parts.append(gpd.GeoDataFrame({"name": st["STATION"], "asset_type": "station", "source": "MBTA Rapid Transit Stops (MassGIS)"}, geometry=st.geometry, crs=CRS))
     out = pd.concat(parts, ignore_index=True)
     out.to_parquet(p)
@@ -314,7 +320,7 @@ def compare_methods(feat, public, paved_min):
 if __name__ == "__main__":
     args = sys.argv[1:]
     REFRESH = "--refresh" in args
-    stages = {"dem": stage_dem, "parcels": stage_parcels, "assets": stage_assets, "nlcd": stage_nlcd,
+    stages = {"dem": stage_dem, "parcels": stage_parcels, "assets": stage_assets, "assets_city": stage_assets_city, "nlcd": stage_nlcd,
               "features": stage_features, "score": stage_score}
     for stage in [a for a in args if a != "--refresh"]:
         stages[stage]()

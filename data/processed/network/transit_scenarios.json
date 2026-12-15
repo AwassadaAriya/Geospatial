@@ -1,0 +1,47 @@
+{
+ "21": {
+  "closed": [],
+  "cut_off": [],
+  "trips_lost": 0,
+  "trip_share_lost": 0.0,
+  "largest_piece_before": 112,
+  "largest_piece_after": 112
+ },
+ "36": {
+  "closed": [
+   "23 Dry Dock Ave",
+   "27 Dry Dock Ave",
+   "Aquarium",
+   "Design Center",
+   "Harbor St",
+   "Northern Ave",
+   "Orient Heights",
+   "Silver Line Way",
+   "Tide St",
+   "Wood Island"
+  ],
+  "cut_off": [
+   "88 Black Falcon Ave",
+   "Airport",
+   "Airport Terminal A",
+   "Airport Terminal B1",
+   "Airport Terminal B2",
+   "Airport Terminal C",
+   "Airport Terminal E",
+   "Beachmont",
+   "Bellingham Square",
+   "Black Falcon Ave",
+   "Box District",
+   "Chelsea",
+   "Eastern Avenue",
+   "Maverick",
+   "Revere Beach",
+   "Suffolk Downs",
+   "Wonderland"
+  ],
+  "trips_lost": 77490,
+  "trip_share_lost": 0.2543,
+  "largest_piece_before": 112,
+  "largest_piece_after": 85
+ }
+}

@@ -1,0 +1,20 @@
+scenario,group,to,to_type,absorbs_from,households_moved,households_before,load_increase
+21,fire,Engine CO. 5,fire_station,"Engine CO. 9, 2",6517,6964,0.94
+21,school_shelter,Eliot Bldg,school,Mirabella Pool*,203,1146,0.18
+21,fire,"Engine CO. 8, 1",fire_station,Fire Station,195,6708,0.03
+21,school_shelter,585 Commercial Bldg,school,Mirabella Pool*,143,2480,0.06
+36,fire,Engine CO. 5,fire_station,"Engine CO. 9, 2",5225,6964,0.75
+36,fire,Engine CO. 50,fire_station,"Engine CO. 32, 9",1990,6377,0.31
+36,school_shelter,Charlestown High Bldg #1 -  Main,school,Seaport Campus School,620,890,0.7
+36,school_shelter,Perry Bldg,school,Curley,489,1114,0.44
+36,school_shelter,St Peter Academy,school,Curley,466,2029,0.23
+36,school_shelter,Harvard-Kent,school,Seaport Campus School,268,596,0.45
+36,school_shelter,Eliot Bldg,school,Mirabella Pool*,203,1146,0.18
+36,fire,"Engine CO. 8, 1",fire_station,Fire Station,195,6708,0.03
+36,school_shelter,585 Commercial Bldg,school,Mirabella Pool*,143,2480,0.06
+36,school_shelter,Odonnell Bldg,school,Alighieri Bldg,111,995,0.11
+36,school_shelter,Mckay Bldg,school,Paris Street Pool*,55,1021,0.05
+36,school_shelter,E Boston Central Catholic,school,Alighieri Bldg,51,2356,0.02
+36,school_shelter,Otis Bldg,school,Paris Street Pool*,41,1337,0.03
+36,school_shelter,Excel Academy Charter School - East Boston,school,Paris Street Pool*,36,1415,0.03
+36,school_shelter,Good Shepherd School,school,Seaport Campus School,16,1878,0.01

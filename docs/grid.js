@@ -150,20 +150,20 @@ window.GridView = (() => {
       if (e === "A") {
         const h = argmax((k) => cellShare(to, k)), all = cellShare(to), mine = cellShare(to, h), name = M.hoods[h], cells = `${M.cell_m} m cells`;
         const text = s === "0"
-          ? `Today high tide stays off the land; by ${ERA[to]} it reaches ${pct(all)} of the waterfront's ${cells}, and ${pct(mine)} of ${the(name)}'s.`
+          ? `High tide stays off the land today. By ${ERA[to]} it would reach ${pct(all)} of the waterfront's ${cells}, and ${pct(mine)} of ${the(name)}'s.`
           : `By ${ERA[s]}, high tide reaches ${pct(all)} of the waterfront's ${cells}, and ${pct(mine)} of ${the(name)}'s.`;
         return { h, text, label: s === "0" ? `${pct(mine)} under water at ${SC_NAME[to]}` : `${pct(mine)} of cells under water` };
       }
       const h = argmax((k) => claim[to][k] - claim[0][k]), name = M.hoods[h], was = pct(claim[0][h]), will = pct(claim[to][h]);
       const text = s === "0"
-        ? `Today natural ground covers ${was} of ${the(name)}; by ${ERA[to]}, water or natural ground would cover ${will}.`
+        ? `Today natural ground covers ${was} of ${the(name)}. By ${ERA[to]}, water or natural ground would cover ${will}.`
         : `By ${ERA[s]}, water or natural ground covers ${will} of ${the(name)}, up from ${was} today.`;
       return { h, text, label: `${was} → ${will}` };
     }
     // row hover (Plots, Strips): two lines about one neighbourhood
     const hoodTip = (h) => { const A = hoodArea[h], S = stat[h];
       return `<b>${esc(M.hoods[h])}</b> · ${Math.round(A / 1e4).toLocaleString("en-US")} ha of parcel land · ${pct(S.band / A)} within ${M.nature_band_m} m of the shore<br>` +
-        `Flooded: ${pct(S.f21 / A)} at +21 in, ${pct(S.f36 / A)} at +36 in · ${S.pub.toLocaleString("en-US")} public paved parcel${S.pub === 1 ? "" : "s"}`; };
+        `${pct(S.f21 / A)} under water at +21 in, ${pct(S.f36 / A)} at +36 in · ${S.pub.toLocaleString("en-US")} public paved parcel${S.pub === 1 ? "" : "s"}`; };
 
     // ---------------------------------------------------------------- layout and drawing
     function layout() {
@@ -299,21 +299,15 @@ window.GridView = (() => {
         widths.forEach((w, i) => { xs.push([x, w * f]); barC(k, x, y, w * f, bh, sig[i], i < 3, i === 3 || i === 8); x += w * f; });
         bandC(k, xs[5][0], y, bh);
         text("Shore", 20, 14, "left", "#77746d"); text("Inland", 620, 14, "right", "#77746d");
-        const tick = xs[3][0] + xs[3][1] / 2; text("Orange tick: public paved parcel", tick + 12, 22); lead(tick, y - 7, tick + 10, 25);
-        const wide = xs[7][0] + xs[7][1] / 2; text("Wider bar = more land", wide, 22); lead(wide, y, wide, 28);
-        text(`Dashed line: edge of the ${M.nature_band_m} m band where nature should lead`, xs[5][0] + 4, 82);
-        lead(40, y + bh, 40, 90); text("Blue: under water in this scenario", 44, 97);
-        const one = xs[10][0] + xs[10][1] / 2; lead(one, y + bh, one, 90); text("One bar = one parcel", one - 4, 97, "right");
+        const wide = xs[7][0] + xs[7][1] / 2; text("Each bar is one parcel, as wide as its area", wide, 22); lead(wide, y, wide, 28);
+        text(`The dashed line closes the ${M.nature_band_m} m band where nature should lead`, xs[5][0] + 4, 82);
       } else if (exp === "B") {
         const p = 12, kc = 7, kr = 4, N = kc * kr, pos = diagPos(kc, kr, N), x0 = 20, y0 = 30;
         const cls = (i) => (i < 5 ? P.water : i < 11 ? P.natural : i < 16 ? P.contested : P.urban);
         pos.forEach(([ci, ri], i) => dotB(k, x0 + ci * p + p / 2, y0 + ri * p + p / 2, p * 0.42, cls(i)));
-        text("Fills from the shore (top-left)", x0, 14, "left", "#77746d"); lead(x0 + p / 2, y0 + 1, x0 + p / 2, 20);
-        lead(x0 + 6 * p + p / 2, y0 + 3 * p + p, x0 + 6 * p + p / 2, 92); text(`One dot = ${G.plot_unit_ha} hectare${G.plot_unit_ha === 1 ? "" : "s"}`, x0 + 6 * p + p / 2 + 4, 97);
-        [[P.natural, "Mostly natural"], [P.urban, "Mostly urban"], [P.contested, "Mostly public paved"], [P.water, "Blue: under water"]].forEach(([c, s], i) => {
-          dotB(k, 146, 30 + i * 16, p * 0.42, c); text(s, 158, 30 + i * 16); });
-        text("38%", 300, 38, "left", P.ink, 600);
-        text("% = share that is natural or under water;", 330, 38); text("it rises only when water reaches city ground", 330, 54);
+        text("Dots fill from the shore, top-left first", x0, 14, "left", "#77746d"); lead(x0 + p / 2, y0 + 1, x0 + p / 2, 20);
+        text("38%", 150, 38, "left", P.ink, 600);
+        text("The % is the share that is natural or under water.", 180, 38); text("It rises only when water reaches city ground.", 180, 54);
       } else {
         const s = 14;
         for (let i = 0; i < 10; i++) cellA(k, 20 + i * s, 36, s, 1, sigRGB(i / 9));
@@ -346,6 +340,7 @@ window.GridView = (() => {
         exp = e; sc = s; F = finding(exp, sc);
         headline.textContent = F.text;
         chips.innerHTML = CHIPS[exp]().map((c) => `<span>${c}</span>`).join('<span class="sep">·</span>');
+        howLink.hidden = exp === "A"; if (exp === "A") howBox.hidden = true; else setHow(howLink.getAttribute("aria-expanded") === "true");
         layout(); drawKey();
         if (exp === "A" && scChanged) flood(sc);
         else { for (let c = 0; c < nc; c++) water[c] = wet(C["f" + sc] && C["f" + sc][c], sc) ? 1 : 0; draw(); }

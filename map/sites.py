@@ -5,7 +5,7 @@ Massport-owned parcels and parcels inside the Logan Airport boundary, data/raw/l
 of each other join one cluster. Clusters are ranked by whole-parcel area; the top keep_top become the story's sites.
 Each cluster gets one intervention by the rules in weights.json, tried in order (Productive Waterfront, Living Edge,
 otherwise Unpave and Absorb). For each site: a readable name, the intervention, parcels, hectares (whole-parcel area),
-the nearest high-weight node it helps keep open, a one-line shortfall computed from the data, and where to look.
+the nearest high-weight node and its status, a one-line shortfall computed from the data, and where to look.
 
 Reads data/processed/expanded/parcels.parquet and data/processed/network/{stations,facilities}.csv (run map/network.py
 and map/significance.py first). Writes docs/data/sites.js.
@@ -122,34 +122,55 @@ def main():
               f"   {len(t)} sites {int(t.parcels.sum()):3d} parcels {t.ha.sum():5.1f} ha")
 
     top = cl.head(cfg["keep_top"]).copy()
-    for c in ("name", "node", "node_kind", "node_status", "shortfall", "bbox"):
+    for c in ("name", "node", "node_kind", "node_status", "node_line", "shortfall", "bbox", "sv_street"):
         top[c] = ""
-    for c in ("node_weight", "lat", "lng"):
+    for c in ("node_weight", "lat", "lng", "sv_lat", "sv_lng", "sv_heading", "sv_off_m"):
         top[c] = np.nan
     walk = []
+    # Street View: stand on a surface street (data/raw/boston_street_segments.parquet) near the site, facing it
+    sv = cfg["street_view"]
+    streets = gpd.read_parquet(ROOT / sv["streets"]).to_crs(CRS)
+    streets = streets[streets["CFCC"].str.strip().str[:2].isin(sv["road_classes"])
+                      & (streets["F_ZLEV"] == 0) & (streets["T_ZLEV"] == 0)].reset_index(drop=True)
     for k, r in top.iterrows():
         node = high.loc[r["node_i"]]
         rp = r.geometry.point_on_surface()                       # a point on the site itself, for the camera and Street View
         d = N.distance(rp)                                        # landmark: the nearest station within 600 m, else the nearest facility
         st = d[N["kind"] == "station"]                            # whose name is not just the neighbourhood's
-        near = st.idxmin() if st.min() <= 600 else d[~N["name"].str.startswith(r["hood"])].idxmin()
-        top.at[k, "name"] = f"{r['hood']}, near {N.at[near, 'name']}"
+        fac = d[~N["name"].str.startswith(r["hood"])]
+        near = st.idxmin() if st.min() <= 600 else fac.idxmin() if fac.min() <= 600 else None     # beyond 600 m a landmark misleads: name the street instead (below)
         top.at[k, "node"], top.at[k, "node_kind"], top.at[k, "node_status"] = node["name"], node["kind"], node["status"]
         top.at[k, "node_weight"] = round(float(node["weight"]), 2)
         ll = gpd.GeoSeries([rp], crs=CRS).to_crs(4326).iloc[0]
         top.at[k, "lat"], top.at[k, "lng"] = round(ll.y, 6), round(ll.x, 6)
         bb = gpd.GeoSeries([r.geometry.buffer(cfg["view_context_m"])], crs=CRS).to_crs(4326).total_bounds     # the camera frames the site with context
         top.at[k, "bbox"] = ",".join(f"{v:.6f}" for v in bb)
+        dist = streets.distance(r.geometry)
+        near_st = streets[dist <= sv["within_m"]] if (dist <= sv["within_m"]).any() else streets.loc[[dist.idxmin()]]
+        pts = shapely.shortest_line(near_st.geometry.values, rp)                  # on each nearby street, the point closest to the site's centre point
+        best = int(np.argmin(shapely.length(pts)))
+        svp = shapely.get_point(pts[best], 0)
+        sll = gpd.GeoSeries([svp], crs=CRS).to_crs(4326).iloc[0]
+        top.at[k, "sv_lat"], top.at[k, "sv_lng"] = round(sll.y, 6), round(sll.x, 6)
+        top.at[k, "sv_heading"] = round(float(np.degrees(np.arctan2(rp.x - svp.x, rp.y - svp.y))) % 360)      # compass heading from the street point to the site (CRS is metres, north-up)
+        top.at[k, "sv_off_m"] = round(float(svp.distance(r.geometry)), 1)
+        top.at[k, "sv_street"] = " ".join(str(x).strip().title() for x in near_st.iloc[best][["ST_NAME", "ST_TYPE"]] if isinstance(x, str))
+        top.at[k, "name"] = f"{r['hood']}, near {N.at[near, 'name']}" if near is not None else f"{r['hood']}, on {top.at[k, 'sv_street']}"
+        print(f"  name for cluster {k + 1}: " + (f"landmark {N.at[near, 'name']} ({N.at[near, 'kind']}), {d[near]:.0f} m from the site's centre point"
+                                                 if near is not None else f"no station or facility within 600 m, named by street ({top.at[k, 'sv_street']})"))
+        # the nearest high-weight node, and what happens to it at this scenario (map/network.py status)
+        what = "station" if node["kind"] == "station" else "facility"
+        fate = {"flooded": "floods", "cut off": "stays dry but is cut off"}.get(node["status"], "stays open")
+        top.at[k, "node_line"] = f"{node['name']}, the nearest high-weight {what}, {fate} at +{sc} in."
         fs, bs = r["flood_share"], r["band_share"]
-        if node["status"] != "open":
-            short = f"Leaves {node['name']} {node['status']} at +{sc} in."
-        elif r["intervention"] == "living_edge":
-            short = (f"Only {fs:.0%} of the site floods at +{sc} in; a marsh needs the tide." if fs < 0.5
+        # what the intervention cannot do here, from the site's own flood and shore-band shares
+        if r["intervention"] == "living_edge":
+            short = (f"Only {fs:.0%} of the site floods at +{sc} in, and a marsh needs regular tide." if fs < 0.5
                      else f"{1 - bs:.0%} of the site lies beyond the {band_m} m shore band.")
         elif r["intervention"] == "unpave_absorb":
-            short = f"Absorbs rain, not tide: {fs:.0%} of the site is under high tide at +{sc} in."
+            short = f"Rain gardens take rain, not tide. High tide covers {fs:.0%} of the site at +{sc} in."
         else:
-            short = f"Walkways keep access, not ground: {fs:.0%} of the site is under water at +{sc} in."
+            short = f"The walkways keep access but give no ground back. At +{sc} in, {fs:.0%} of the site is under water."
         top.at[k, "shortfall"] = short
         if r["intervention"] == "productive_waterfront":       # the walkway: from the node it serves to the nearest edge of the site
             walk.append({"rank": k + 1, "geometry": shapely.shortest_line(node.geometry, r.geometry)})
@@ -160,14 +181,21 @@ def main():
     print("\nSites:")
     for _, r in top.iterrows():
         print(f"  {r['rank']}. {r['name']} | {r['intervention_name']} | {r['parcels']} parcel{'s' if r['parcels'] != 1 else ''}, {r['ha']} ha (whole parcels)"
-              f" | in shore band {r['band_share']:.0%}, floods {r['flood_share']:.0%} | helps keep {r['node']} open ({r['node_kind']},"
-              f" weight {r['node_weight']}, {r['node_status']} at +{sc}) | {r['shortfall']}")
+              f" | in shore band {r['band_share']:.0%}, floods {r['flood_share']:.0%} | nearest node {r['node']} ({r['node_kind']},"
+              f" weight {r['node_weight']}, {r['node_status']} at +{sc}) | {r['node_line']} | {r['shortfall']}")
+        print(f"     Street View from {r['sv_street']} at {r['sv_lat']},{r['sv_lng']} ({r['sv_off_m']} m from the site), heading {int(r['sv_heading'])}°")
 
-    images = {k: (f"img/interventions/{k}.jpg" if (IMG / f"{k}.jpg").exists() else None) for k in names}
+    # team renders: <key>.jpg is the main image; a second one is <key>_2.jpg or <key>_section.jpg
+    images = {k: [f"img/interventions/{f}" for f in (f"{k}.jpg", f"{k}_2.jpg", f"{k}_section.jpg") if (IMG / f).exists()] if (IMG / f"{k}.jpg").exists() else []
+              for k in names}
     cols = ["rank", "name", "intervention", "intervention_name", "parcels", "ha", "band_share", "flood_share",
-            "node", "node_kind", "node_status", "node_weight", "lat", "lng", "bbox", "shortfall"]
+            "node", "node_kind", "node_status", "node_weight", "node_line", "lat", "lng", "bbox", "shortfall",
+            "sv_lat", "sv_lng", "sv_heading", "sv_street"]
+    fc = to_geojson(top, cols, tol=0.5)
+    for f, (_, r) in zip(fc["features"], top.iterrows()):          # to_geojson rounds floats to 3 decimals (~100 m); links need ~0.1 m
+        f["properties"].update({c: round(float(r[c]), 6) for c in ("lat", "lng", "sv_lat", "sv_lng")})
     write("sites", {"meta": {"scenario": sc, "band_m": band_m, "rules": report, "dropped": {"parcels": int(len(gone)), "ha": round(float(gone.geometry.area.sum() / 1e4), 1)}, "images": images, "names": names, "what": cfg["what"]},
-                    "sites": to_geojson(top, cols, tol=0.5),
+                    "sites": fc,
                     "walkways": to_geojson(gpd.GeoDataFrame(walk, crs=CRS) if walk else gpd.GeoDataFrame({"rank": []}, geometry=[], crs=CRS), ["rank"])})
 
 

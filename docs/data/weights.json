@@ -65,8 +65,10 @@
   },
 
   "significance_field": {
-    "about": "Per parcel, from 0 (nature leads) to 1 (city leads). Nature leads within nature_band_m of the current shoreline. The city leads within city_buffer_m of an anchor. Between the two zones the value blends linearly: beyond_band / (beyond_band + beyond_buffer). Where a parcel is in both zones it gets overlap_value.",
-    "shoreline": "Edge of the land outline from census tract land boundaries (data/raw/land_tracts.parquet). Distances are measured from the nearest edge of each parcel.",
+    "about": "Per parcel, from 0 (nature leads) to 1 (city leads). Nature leads within nature_band_m of the current shoreline. The city leads within city_buffer_m of an anchor. Between the two zones the value blends linearly: beyond_band / (beyond_band + beyond_buffer). Where a point is in both zones it gets overlap_value. See parcel_value for how points become a parcel's value.",
+    "shoreline": "Edge of the land outline from census tract land boundaries (data/raw/land_tracts.parquet).",
+    "sample_grid_m": 25,
+    "parcel_value": "The field is evaluated at points on a sample_grid_m grid; a parcel's value is the mean over the points inside it (each point stands for the same area, so this is area-weighted). A parcel too small to hold a grid point uses its representative point. A parcel's zone (nature, city, overlap, blend) is the zone of most of its points.",
     "nature_band_m": 150,
     "city_buffer_m": 200,
     "overlap_value": 0.5,
@@ -77,11 +79,11 @@
     },
     "transit_min_node_weight": 0.5,
     "scale_buffer_by_weight": true,
-    "scaling_about": "When scale_buffer_by_weight is true, each anchor's buffer is city_buffer_m times its node weight (0-1): a weight-1 node gets the full buffer. Stations below transit_min_node_weight do not anchor at all. Station weights come from map/network.py (data/processed/network/stations.csv); facility weights from node_weights.critical_facilities."
+    "scaling_about": "When scale_buffer_by_weight is true, each anchor's buffer is city_buffer_m times its node weight (0-1): a weight-1 node gets the full buffer. Stations below transit_min_node_weight do not anchor at all. Station and facility weights both come from map/network.py (data/processed/network/stations.csv and facilities.csv), by the formulas in node_weights."
   },
 
   "node_weights": {
-    "status": "draft: station weights are computed by map/network.py from the formula below; the rest are still flat placeholders",
+    "status": "draft: station and critical facility weights are computed by map/network.py from the formulas below; substations and food stores are still flat placeholders",
     "transit_stations": {
       "formula": "weight = sum(coefficient * term) / sum(coefficients of the terms present). Each term is the station's percentile rank (0-1) among network stations. A term with no data for a station is left out and the others rescaled.",
       "coefficients": { "ridership": 0.5, "betweenness": 0.3, "no_car_share": 0.2 },
@@ -98,7 +100,14 @@
       "by_name": {}
     },
     "substations": { "default": 1.0, "by_name": {} },
-    "critical_facilities": { "school": 1.0, "fire_station": 1.0, "police": 1.0, "hospital": 1.0, "community_centre": 1.0 },
+    "critical_facilities": {
+      "formula": "weight = sum(coefficient * term) / sum(coefficients of the terms present). Each term is the facility's percentile rank (0-1) among the city's facilities of the same group (facility_fallback.groups), as for stations. A term with no data is left out and the other rescaled.",
+      "coefficients": { "households_served": 0.5, "added_distance": 0.5 },
+      "households_served": "Households (ACS tract totals spread over street intersections) whose nearest facility of the group by street is this one.",
+      "added_distance": "Household-weighted mean extra street distance to the next nearest facility of the group if this one alone closed, streets as today. Every facility gets this, flooded or not: the scenario fallbacks (facility_fallback) only exist for the few that flood.",
+      "unmatched_weight": 1.0,
+      "unmatched_about": "A study-area facility with no match in map/network.py's facilities (none within 10 m of the same type) anchors with this weight."
+    },
     "food_stores": { "supermarket": 1.0, "grocer": 1.0, "convenience": 1.0 }
   },
 

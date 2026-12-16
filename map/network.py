@@ -392,9 +392,43 @@ def part_b(W, floods, streets):
     if len(second):
         second["load_increase"] = (second["households_moved"] / second["households_before"].replace(0, np.nan)).round(2)
         second = second.sort_values(["scenario", "households_moved"], ascending=[True, False])
-    cols = ["name", "asset_type", "group"] + [f"flooded_{s}" for s in SCENARIOS]
+    a = a.join(facility_weights(a, full, hh, W))
+    cols = ["name", "asset_type", "group"] + [f"flooded_{s}" for s in SCENARIOS] + ["households_served", "added_m_if_closed",
+            "rank_households_served", "rank_added_distance", "weight"]
     a_out = a[cols].assign(x=a.geometry.x, y=a.geometry.y)
     return a_out, fac, second
+
+
+def facility_weights(a, full, hh, W):
+    """Node weight of each critical facility (weights.json node_weights.critical_facilities), from the street network:
+    households served (whose nearest facility of the same group by street it is) and the extra distance those households
+    would travel if it alone closed (household-weighted mean, streets as today). Each is a percentile rank within the group."""
+    cfg = W["node_weights"]["critical_facilities"]
+    out = pd.DataFrame(index=a.index, columns=["households_served", "added_m_if_closed"], dtype=float)
+    for grp, g in a.groupby("group"):
+        src = g["node"].values
+        d0, _, own0 = dijkstra(full, indices=src, min_only=True, return_predecessors=True)
+        node_fac = pd.Series(own0).map(dict(zip(src, g.index))).values           # facility serving each node (two on one node: the last)
+        for fi in g.index:
+            mine = (node_fac == fi) & (hh > 0)
+            out.at[fi, "households_served"] = hh[mine].sum()
+            others = src[g.index != fi]
+            if not mine.any() or not len(others):
+                continue
+            d1 = dijkstra(full, indices=others, min_only=True)[mine]
+            ok = np.isfinite(d1) & np.isfinite(d0[mine])
+            if ok.any():
+                out.at[fi, "added_m_if_closed"] = np.average(d1[ok] - d0[mine][ok], weights=hh[mine][ok])
+    terms = pd.DataFrame({"households_served": out.groupby(a["group"])["households_served"].rank(pct=True),
+                          "added_distance": out.groupby(a["group"])["added_m_if_closed"].rank(pct=True)})
+    coef = pd.Series(cfg["coefficients"])
+    present = terms.notna()
+    w = (terms.fillna(0) * coef).sum(axis=1) / (present * coef).sum(axis=1)
+    print(f"  facility weights: {len(w)} facilities | mean {w.mean():.3f} | by group " +
+          ", ".join(f"{k} {v:.2f}" for k, v in w.groupby(a["group"]).mean().items()))
+    return pd.DataFrame({"households_served": out["households_served"].round(0), "added_m_if_closed": out["added_m_if_closed"].round(0),
+                         "rank_households_served": terms["households_served"].round(3), "rank_added_distance": terms["added_distance"].round(3),
+                         "weight": w.round(3)})
 
 
 # ------------------------------------------------------------------------------------------------ C. substations

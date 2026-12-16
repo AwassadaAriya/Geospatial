@@ -344,6 +344,19 @@ function main(W) {
       `<div class="sum-row"><b>${fmt(x.households_no_fire_route)}</b> households with no dry route to a fire station</div>` +
       (x.best_reopen ? `<div class="sum-row">Reopening <b>${esc(x.best_reopen)}</b> alone would save the most: ${fmt(x.best_reopen_trips)} trips</div>` : `<div class="sum-row muted">No station floods, so none to reopen.</div>`));
   }
+  // the "Who leads" rule in words, built from weights.json so it always matches what map/significance.py did
+  function sigRule(F) {
+    const list = (xs) => xs.length < 2 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1];
+    const A = F.city_anchors, who = [];
+    if (A.critical_facilities) who.push("critical facilities");
+    if (A.transit_stations) who.push(`transit stations with a node weight of at least ${F.transit_min_node_weight}`);
+    if (A.substations) who.push("substations");
+    const buf = F.scale_buffer_by_weight ? `up to ${F.city_buffer_m} m (${F.city_buffer_m} m × each one's node weight, from the network results)` : `${F.city_buffer_m} m`;
+    return `Nature leads within ${F.nature_band_m} m of the shore. ` +
+      (who.length ? `The city leads within ${buf} of ${list(who)}. ` : "No city anchors are switched on. ") +
+      `Between, the two blend; where both claim the ground, ${F.overlap_value}. ` +
+      `Each parcel shows the average over its area, sampled every ${F.sample_grid_m} m.`;
+  }
   function renderLegend() {
     renderSummary();
     const parts = { natural: [], urban: [], contested: [], data: [] }, put = (k, html) => parts[cls(k)].push(html);
@@ -361,7 +374,7 @@ function main(W) {
     else if (on.imperv) put("imperv", `<div class="lg-block">Impervious surface, share of parcel${ramp(C.imperv, "under 50%", "over 95%")}</div>`);
     else if (on.owner) put("owner", row("", C.owner.public, "Public") + row("", C.owner.exempt, "Tax exempt") + row("", C.owner.private, "Private"));
     else if (on.sig) put("sig", `<div class="lg-block">Who leads, draft weights${ramp(C.sig, "nature leads", "city leads")}` +
-      `<div class="muted small">Nature leads within ${F.nature_band_m} m of the shore; the city within ${F.city_buffer_m} m of critical facilities and stations; blended between.</div></div>`);
+      `<div class="muted small">${esc(sigRule(F))}</div></div>`);
     if (on.wetlands) put("wetlands", row("", C.wetland, "Wetland (MassDEP), any type"));
     if (on.open_space) put("open_space", row("", C.openSpace, "Open space"));
     if (on.tree_canopy) put("tree_canopy", `<div class="lg-block">Tree canopy change ${yrs(CANOPY)}, percentage points of hex area${ramp(C.canopy, "loss of 2+", "gain of 2+")}<div class="muted small">25 ha hexes; middle = within half a point.</div></div>`);

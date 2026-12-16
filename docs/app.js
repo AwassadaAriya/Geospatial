@@ -513,6 +513,7 @@ function main(W) {
     renderStory();
     renderLegend();
     renderSites();
+    massing();
     if (stepKey() !== "build" && planner.getPitch() && !planner.isMoving()) planner.easeTo({ pitch: 0, bearing: 0, duration: 500 });
     writeURL();
   }
@@ -583,17 +584,72 @@ function main(W) {
     const f = siteSel && SITE_F.find((x) => x.properties.rank === siteSel); if (!f) return;
     const p = f.properties, sv = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${p.lat},${p.lng}`;
     $("#site-detail").innerHTML = `<div class="sd-kicker">Site ${p.rank} · ${esc(p.intervention_name)}</div><h3>${esc(p.name)}</h3>` +
-      (IMG[p.intervention] ? `<img src="${asset(IMG[p.intervention])}" alt="${esc(p.intervention_name)}, our render">` : `<div class="render-ph">render</div>`) +
+      (IMG[p.intervention] ? `<img src="${asset(IMG[p.intervention])}" alt="${esc(p.intervention_name)}, our render" onerror="this.remove()">` : "") +
       `<div class="sd-row"><b>${p.ha.toFixed(1)} ha</b> of whole parcels · ${p.parcels} public paved parcel${p.parcels === 1 ? "" : "s"}</div>` +
       `<div class="sd-row">Helps keep <b>${esc(p.node)}</b> open</div>` +
       `<div class="sd-row sd-short">${esc(p.shortfall)}</div>` +
       `<a class="sd-sv" href="${sv}" target="_blank" rel="noopener">Open in Street View ↗</a>`;
   }
+  // a card frames its whole site plus view_context_m (bbox from map/sites.py), clear of the site panel (left), the story panel (right) and the card row
+  const SITE_PAD = () => (wide() ? { top: 40, bottom: 150, left: 300, right: 385 } : { top: 20, bottom: 150, left: 20, right: 20 });
   function goSite(rank) {
     const f = SITE_F.find((x) => x.properties.rank === rank); if (!f) return;
     siteSel = rank; apply();
-    planner.flyTo({ center: [f.properties.lng, f.properties.lat], zoom: 16.2, pitch: 50, bearing: -20, duration: 1600,
-      padding: wide() ? { top: 30, bottom: 130, left: 320, right: 370 } : 20 });
+    const b = f.properties.bbox.split(",").map(Number), cam = planner.cameraForBounds([[b[0], b[1]], [b[2], b[3]]], { padding: SITE_PAD(), bearing: -15 });
+    // cameraForBounds frames a flat map; tilting to 55° brings the near edge closer, so step back a little
+    if (cam) planner.flyTo({ center: cam.center, zoom: cam.zoom - 0.35, pitch: 55, bearing: -15, duration: 1600 });
+  }
+  // 3D massing for a selected site: OpenFreeMap building footprints (OpenStreetMap) within MASS_R of the site, as a white model.
+  // A small hidden map loads the z14 building tiles (full detail) around the site whatever the visible zoom; the buildings near the
+  // site are copied into a GeoJSON source on the planner and extruded. Created only when first needed; if the tiles fail, nothing is drawn or logged.
+  const OFM = "https://tiles.openfreemap.org/planet", MASS_R = 400, OFM_ATTR = "OpenFreeMap, © OpenStreetMap contributors";
+  let massMap = null, massSite = null, massKey = "";
+  const geoBox = (g) => { const b = [180, 90, -180, -90];
+    JSON.stringify(g.coordinates).replace(/-?\d+\.\d+,-?\d+\.\d+/g, (m) => { const [x, y] = m.split(",").map(Number);
+      b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); return m; }); return b; };
+  function massing() {
+    const m = planner, want = stepKey() === "build" && state.view === "planner" && !!siteSel;
+    if (!m.getLayer("site-sel")) return;                // our layers are not built yet; apply() runs again once they are
+    if (want && !m.getSource("mass")) {
+      const before = m.getLayer("site-badge") ? "site-badge" : undefined;
+      m.addSource("mass", { type: "geojson", data: { type: "FeatureCollection", features: [] }, attribution: OFM_ATTR });
+      m.addLayer({ id: "mass-edge", type: "line", source: "mass", paint: { "line-color": "#9d9b96", "line-width": 0.8 } }, before);
+      m.addLayer({ id: "mass", type: "fill-extrusion", source: "mass", paint: { "fill-extrusion-color": "#f7f6f3", "fill-extrusion-opacity": 0.94,
+        "fill-extrusion-height": ["get", "h"], "fill-extrusion-base": ["get", "b"], "fill-extrusion-vertical-gradient": true } }, before);
+      m.setLight({ anchor: "viewport", color: "#ffffff", intensity: 0.5, position: [1.3, 200, 35] });       // soft side light so faces read like a white model
+    }
+    ["mass", "mass-edge"].forEach((id) => m.getLayer(id) && m.setLayoutProperty(id, "visibility", want ? "visible" : "none"));
+    if (!want || massSite === siteSel) return;
+    massSite = siteSel; massKey = "";
+    if (m.getSource("mass")) m.getSource("mass").setData({ type: "FeatureCollection", features: [] });
+    const f = SITE_F.find((x) => x.properties.rank === siteSel), sb = geoBox(f.geometry), c = [(sb[0] + sb[2]) / 2, (sb[1] + sb[3]) / 2];
+    if (massMap) { massMap.jumpTo({ center: c, zoom: 14.2 }); return; }
+    try {
+      const div = document.createElement("div");
+      div.style.cssText = "position:absolute;left:-10000px;top:0;width:900px;height:900px;visibility:hidden;pointer-events:none";
+      div.setAttribute("aria-hidden", "true"); document.body.appendChild(div);
+      massMap = new maplibregl.Map({ container: div, interactive: false, attributionControl: false, center: c, zoom: 14.2,
+        style: { version: 8, sources: { ofm: { type: "vector", url: OFM } }, layers: [{ id: "b", type: "fill", source: "ofm", "source-layer": "building", paint: { "fill-opacity": 0 } }] } });
+      massMap.on("error", () => {});                    // building tiles are optional: skip quietly
+      massMap.on("idle", collectMass);
+    } catch (err) { massMap = null; }
+  }
+  function collectMass() {
+    const m = planner; if (!siteSel || !massMap || !m.getSource("mass")) return;
+    const f = SITE_F.find((x) => x.properties.rank === siteSel); if (!f) return;
+    const sb = geoBox(f.geometry), kx = 111320 * Math.cos((sb[1] + sb[3]) / 2 * Math.PI / 180), ky = 110540;
+    let feats = [];
+    try { feats = massMap.querySourceFeatures("ofm", { sourceLayer: "building" }); } catch (err) { return; }
+    const out = [], seen = new Set();
+    feats.forEach((b) => { if (!b.geometry || !/Polygon/.test(b.geometry.type)) return;
+      const bb = geoBox(b.geometry), cx = (bb[0] + bb[2]) / 2, cy = (bb[1] + bb[3]) / 2;
+      const dx = Math.max(sb[0] - cx, 0, cx - sb[2]) * kx, dy = Math.max(sb[1] - cy, 0, cy - sb[3]) * ky;
+      if (Math.hypot(dx, dy) > MASS_R) return;
+      const key = JSON.stringify(b.geometry.coordinates).slice(0, 80); if (seen.has(key)) return; seen.add(key);
+      const P = b.properties || {}, h = Number(P.render_height) || 6;
+      out.push({ type: "Feature", geometry: b.geometry, properties: { h, b: Math.min(Number(P.render_min_height) || 0, h) } }); });
+    const k = siteSel + ":" + out.length;
+    if (k !== massKey) { massKey = k; m.getSource("mass").setData({ type: "FeatureCollection", features: out }); }
   }
   // the "Who leads" rule in words, built from weights.json so it always matches what map/significance.py did
   function sigRule(F) {

@@ -216,8 +216,7 @@ body.grid-mode .back-map { display: inline-block; }
   border-radius: 10px; padding: 12px 14px; font-size: 12.5px; box-shadow: 0 2px 10px rgba(0,0,0,.1); }
 #site-detail h3 { margin: 2px 0 8px; font: 600 18px/1.2 "Cormorant Garamond", Georgia, serif; text-transform: none; letter-spacing: 0; color: #1b1b1b; }
 #site-detail .sd-kicker { font-size: 11px; color: var(--text-3); letter-spacing: .03em; }
-#site-detail img, #site-detail .render-ph { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 6px; margin-bottom: 8px; }
-#site-detail .render-ph { display: grid; place-items: center; background: #eeedea; color: #8d8a83; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+#site-detail img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 6px; margin-bottom: 8px; }
 #site-detail .sd-row { margin: 3px 0; } #site-detail .sd-short { color: #8a2f00; }
 #site-detail .sd-sv { display: inline-block; margin-top: 6px; color: #111; text-underline-offset: 3px; }
 .sw.site-hatch { background: repeating-linear-gradient(135deg, #2a7350 0 2px, rgba(42,115,80,.16) 2px 5px); border-color: #2a7350; }

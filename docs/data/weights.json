@@ -77,11 +77,18 @@
     "status": "draft",
     "about": "Where our three interventions go (map/sites.py -> docs/data/sites.js; story step 'What we'd build'). Sites are clusters of public paved parcels (contested_rule) that touch the flood at scenario: parcels within cluster_within_m of each other join one cluster (single linkage). Clusters are ranked by whole-parcel area and the top keep_top are shown. Each cluster gets one intervention by the rules below, tried in order; the first that matches wins. 'Shore band' = the significance_field nature band (nature_band_m from the shoreline). A high-weight node is a station or critical facility whose node weight (map/network.py) is at least node_min_weight.",
     "scenario": "36",
+    "exclude": {
+      "about": "Airport land is not ours to give back: before clustering, drop parcels whose owner matches any owner_patterns (case-insensitive regular expressions) or whose representative point lies inside the airport boundary.",
+      "owner_patterns": ["MASS(?:A|AC)?H?USETTS\\s+PORT\\s+AUTH", "MASSPORT"],
+      "airport_boundary": "data/raw/logan_airport.geojson",
+      "airport_source": "OpenStreetMap way 291828579 (aeroway=aerodrome, Logan International Airport), via Nominatim; ODbL"
+    },
     "cluster_within_m": 75,
+    "view_context_m": 150,
     "keep_top": 5,
     "node_min_weight": 0.5,
     "rules": [
-      { "intervention": "productive_waterfront", "when": "within node_within_m of a high-weight node AND at least on_band_min_share of the cluster's area is in the shore band", "node_within_m": 200, "on_band_min_share": 0.01 },
+      { "intervention": "productive_waterfront", "when": "within node_within_m of a high-weight node AND at least on_band_min_share of the cluster's area is in the shore band", "node_within_m": 200, "on_band_min_share": 0.3 },
       { "intervention": "living_edge", "when": "at least mostly_band_min_share of the cluster's area is in the shore band", "mostly_band_min_share": 0.5 },
       { "intervention": "unpave_absorb", "when": "otherwise" }
     ],

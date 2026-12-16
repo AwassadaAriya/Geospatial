@@ -1,6 +1,7 @@
 """Where our three interventions go, placed by the data (weights.json "interventions", draft).
 
-Sites are clusters of public paved parcels (contested_rule) that touch the +36 in flood; parcels within cluster_within_m
+Sites are clusters of public paved parcels (contested_rule) that touch the +36 in flood, minus airport land (interventions.exclude:
+Massport-owned parcels and parcels inside the Logan Airport boundary, data/raw/logan_airport.geojson); parcels within cluster_within_m
 of each other join one cluster. Clusters are ranked by whole-parcel area; the top keep_top become the story's sites.
 Each cluster gets one intervention by the rules in weights.json, tried in order (Productive Waterfront, Living Edge,
 otherwise Unpave and Absorb). For each site: a readable name, the intervention, parcels, hectares (whole-parcel area),
@@ -61,6 +62,19 @@ def main():
     rule = W["contested_rule"]
     cand = p[p["unpave_candidate"].astype(bool) & (p[f"flood_frac_{sc}"].fillna(0) > 0)].reset_index(drop=True)
     print(f"flooded public paved parcels at +{sc} in: {len(cand)} (owner {rule['owner_types']}, paved >= {rule['paved_min_share']})")
+    # airport land is not ours to give back: drop it before clustering
+    ex = cfg["exclude"]
+    by_owner = cand["owner"].fillna("").str.contains("|".join(f"(?:{x})" for x in ex["owner_patterns"]), case=False, regex=True)
+    airport = shapely.union_all(gpd.read_file(ROOT / ex["airport_boundary"]).to_crs(CRS).geometry.values)
+    in_airport = shapely.within(cand.representative_point().values, airport)
+    drop = by_owner | in_airport
+    gone = cand[drop].assign(reason=np.where(by_owner[drop], "Massport owner", "") + np.where(by_owner[drop] & in_airport[drop], " + ", "")
+                                    + np.where(in_airport[drop], "inside Logan boundary", ""))
+    print(f"dropped as airport land: {len(gone)} parcels, {gone.geometry.area.sum() / 1e4:.1f} ha "
+          f"({int(by_owner.sum())} Massport-owned, {int(in_airport.sum())} inside the Logan boundary, {int((by_owner & in_airport).sum())} both)")
+    for _, r in gone.sort_values("area_m2", ascending=False).iterrows():
+        print(f"    {r['parcel_id']}  {r['geometry'].area / 1e4:6.2f} ha  {r['neighborhood']:24s} {str(r['owner'])[:40]:40s} {r['reason']}")
+    cand = cand[~drop].reset_index(drop=True)
 
     # clusters: single linkage within cluster_within_m
     g = cand.geometry.values
@@ -108,7 +122,7 @@ def main():
               f"   {len(t)} sites {int(t.parcels.sum()):3d} parcels {t.ha.sum():5.1f} ha")
 
     top = cl.head(cfg["keep_top"]).copy()
-    for c in ("name", "node", "node_kind", "node_status", "shortfall"):
+    for c in ("name", "node", "node_kind", "node_status", "shortfall", "bbox"):
         top[c] = ""
     for c in ("node_weight", "lat", "lng"):
         top[c] = np.nan
@@ -124,6 +138,8 @@ def main():
         top.at[k, "node_weight"] = round(float(node["weight"]), 2)
         ll = gpd.GeoSeries([rp], crs=CRS).to_crs(4326).iloc[0]
         top.at[k, "lat"], top.at[k, "lng"] = round(ll.y, 6), round(ll.x, 6)
+        bb = gpd.GeoSeries([r.geometry.buffer(cfg["view_context_m"])], crs=CRS).to_crs(4326).total_bounds     # the camera frames the site with context
+        top.at[k, "bbox"] = ",".join(f"{v:.6f}" for v in bb)
         fs, bs = r["flood_share"], r["band_share"]
         if node["status"] != "open":
             short = f"Leaves {node['name']} {node['status']} at +{sc} in."
@@ -149,8 +165,8 @@ def main():
 
     images = {k: (f"img/interventions/{k}.jpg" if (IMG / f"{k}.jpg").exists() else None) for k in names}
     cols = ["rank", "name", "intervention", "intervention_name", "parcels", "ha", "band_share", "flood_share",
-            "node", "node_kind", "node_status", "node_weight", "lat", "lng", "shortfall"]
-    write("sites", {"meta": {"scenario": sc, "band_m": band_m, "rules": report, "images": images, "names": names, "what": cfg["what"]},
+            "node", "node_kind", "node_status", "node_weight", "lat", "lng", "bbox", "shortfall"]
+    write("sites", {"meta": {"scenario": sc, "band_m": band_m, "rules": report, "dropped": {"parcels": int(len(gone)), "ha": round(float(gone.geometry.area.sum() / 1e4), 1)}, "images": images, "names": names, "what": cfg["what"]},
                     "sites": to_geojson(top, cols, tol=0.5),
                     "walkways": to_geojson(gpd.GeoDataFrame(walk, crs=CRS) if walk else gpd.GeoDataFrame({"rank": []}, geometry=[], crs=CRS), ["rank"])})
 

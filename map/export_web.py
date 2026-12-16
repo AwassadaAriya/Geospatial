@@ -87,10 +87,10 @@ def network_layers(fb):
     fb = fb.copy()
     fl = fb[fb["fallback_x"].notna()]
     lines = gpd.GeoDataFrame(fl[["scenario", "group", "facility", "fallback", "added_m_median", "households_no_dry_route"]].assign(
-        facility=fl["facility"].map(tidy), fallback=fl["fallback"].map(tidy), scenario=fl["scenario"].astype(str)),
+        fid=fl["facility"], facility=fl["facility"].map(tidy), fallback=fl["fallback"].map(tidy), scenario=fl["scenario"].astype(str)),
         geometry=[shapely.LineString([(x0, y0), (x1, y1)]) for x0, y0, x1, y1 in fl[["x", "y", "fallback_x", "fallback_y"]].values], crs=CRS)
     so = network_table("second_order_facilities.csv")
-    halo = gpd.GeoDataFrame(so[["scenario", "group", "to", "absorbs_from", "households_moved", "load_increase"]].assign(
+    halo = gpd.GeoDataFrame(so[["scenario", "group", "to", "absorbs_from", "households_moved", "households_before", "load_increase"]].assign(
         to=so["to"].map(tidy), absorbs_from=so["absorbs_from"].map(tidy), scenario=so["scenario"].astype(str)),
         geometry=gpd.points_from_xy(so.to_x, so.to_y), crs=CRS)
     scen = json.loads((ROOT / "data" / "processed" / "network" / "transit_scenarios.json").read_text())
@@ -112,9 +112,54 @@ def network_layers(fb):
                     "fire_stations_flooded": 0, "best_reopen": None, "best_reopen_trips": 0}
     print("  network summary:", summary)
     return {"links": to_geojson(links, ["a", "b", "line"] + [f"dead_{sc}" for sc in SCENARIOS], tol=2.0),
-            "fallbacks": to_geojson(lines, ["scenario", "group", "facility", "fallback", "added_m_median", "households_no_dry_route"]),
-            "halos": to_geojson(halo, ["scenario", "group", "to", "absorbs_from", "households_moved", "load_increase"]),
+            "fallbacks": to_geojson(lines, ["scenario", "group", "fid", "facility", "fallback", "added_m_median", "households_no_dry_route"]),
+            "halos": to_geojson(halo, ["scenario", "group", "to", "absorbs_from", "households_moved", "households_before", "load_increase"]),
             "summary": summary}
+
+
+def protect_data(fb, p, st, a):
+    """What the page's protect tool (docs/network_tool.js, weights.json protect_tool) needs, all from map/network.py:
+    graph: the station graph as network.py built it (every station with its weekday trip starts, every link, the stations
+      closed in each scenario), so the page can rerun the trip model with some flooded stations kept open;
+    facilities: per scenario, each flooded facility's households with no dry route and the households it sends to each dry
+      fallback (facility_dependencies.csv), so protecting it can take both back;
+    claims: per scenario, for each flooded station or facility on the map, the public paved parcels (contested_rule) that touch
+      the flood within claim_radius_m of it, and those parcels' shapes and areas."""
+    W = load_weights()
+    radius = W["protect_tool"]["claim_radius_m"]
+    scen = json.loads((ROOT / "data" / "processed" / "network" / "transit_scenarios.json").read_text())
+    graph = {**scen["graph"], "closed": {sc: scen[sc]["closed"] for sc in SCENARIOS}, "trips_lost": {sc: scen[sc]["trips_lost"] for sc in SCENARIOS}}
+    dep = network_table("facility_dependencies.csv")
+    fac = {}
+    for sc in SCENARIOS:
+        f = fb[fb["scenario"].astype(str) == sc].drop_duplicates("facility")
+        d = dep[dep["scenario"].astype(str) == sc]
+        fac[sc] = {r.facility: {"group": r.group, "nodry": int(r.households_no_dry_route),
+                                "moves": [[t.group, tidy(t.to), int(t.households_moved)] for t in d[d["from"] == r.facility].itertuples()]}
+                   for r in f.itertuples()}
+    # contested ground: the rule the map uses for "Public paved, in the flood" (unpave_candidate and any water on the parcel)
+    pp = p.to_crs(CRS)
+    pts = {}
+    for sc in SCENARIOS:
+        pts[sc] = [("station", i, shapely.Point(x, y)) for i, x, y in st.loc[st[f"status_{sc}"] == "flooded", ["id", "x", "y"]].itertuples(index=False)]
+        wet = a[a[f"flooded_{sc}"] & a["net_name"].isin(fac[sc].keys())].to_crs(CRS)
+        pts[sc] += [("facility", n, g) for n, g in zip(wet["net_name"], wet.geometry)]
+    claims, used = {}, set()
+    for sc in SCENARIOS:
+        cont = pp[pp["unpave_candidate"].astype(bool) & (pp[f"flood_frac_{sc}"].fillna(0) > 0)]
+        sidx = cont.sindex
+        claims[sc] = {}
+        for kind, key, g in pts[sc]:
+            hit = cont.index[sidx.query(g, predicate="dwithin", distance=radius)]
+            claims[sc][("s:" if kind == "station" else "f:") + key] = sorted(int(i) for i in hit)
+            used.update(int(i) for i in hit)
+    cp = pp.loc[sorted(used)].copy()
+    cp["pid"] = cp.index.astype(int)
+    cp["ha"] = (cp.geometry.area / 1e4).round(3)
+    for sc in SCENARIOS:
+        print(f"  protect tool +{sc} in: {len(pts[sc])} protectable items | contested parcels within {radius} m: "
+              + ", ".join(f"{k} {len(v)}" for k, v in claims[sc].items()))
+    return {"graph": graph, "facilities": fac, "claims": claims, "claim_parcels": to_geojson(cp, ["pid", "ha"], tol=0.7)}
 
 
 def story_numbers(p):
@@ -195,7 +240,7 @@ def main():
     for sc in SCENARIOS:
         st[f"share_{sc}"] = st[f"flood_share_{sc}"]
         st[f"marg_{sc}"] = st[f"marginal_trips_{sc}"]
-    write("stations", to_geojson(st, ["name", "lines", "weight", "rank_ridership", "rank_betweenness", "rank_no_car_share",
+    write("stations", to_geojson(st, ["id", "name", "lines", "weight", "rank_ridership", "rank_betweenness", "rank_no_car_share",
                                       "starts", "starts_source", "betweenness", "no_car_share", "in_boston"]
                                  + [f"{k}_{sc}" for sc in SCENARIOS for k in ("status", "share", "trips_lost", "marg")]))
     print(f"  stations: {len(st)} network nodes | at +36 in: " + ", ".join(f"{k} {v}" for k, v in st["status_36"].value_counts().items()))
@@ -236,8 +281,9 @@ def main():
     a["name"] = a["name"].map(tidy)
     for sc in SCENARIOS:
         a[f"fallback_{sc}"] = a[f"fallback_{sc}"].map(tidy)
-    write("assets", to_geojson(a, ["name", "asset_type"] + [f"{k}_{sc}" for sc in SCENARIOS for k in ("flooded", "fallback", "added_m", "nodry")]))
-    write("network", network_layers(fb))
+    a["net"] = a["net_name"]                                    # network.py's name for it: the protect tool's key
+    write("assets", to_geojson(a, ["name", "asset_type", "net"] + [f"{k}_{sc}" for sc in SCENARIOS for k in ("flooded", "fallback", "added_m", "nodry")]))
+    write("network", {**network_layers(fb), **protect_data(fb, p, st, a)})
 
     # ---------------- natural layers (map/fetch_extra.py natural): wetlands, open space, canopy change and heat hexes
     import natural

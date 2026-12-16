@@ -87,20 +87,35 @@ function main(W) {
   const state = { view: VIEWS.includes(q.get("view")) ? q.get("view") : "planner", lens: LENSES.includes(q.get("lens")) ? q.get("lens") : "off", on: {},
     sc: SCEN.includes(q.get("sc")) ? q.get("sc") : null,         // flood scenario: today, +21 in, +36 in
     exp: EXPS.includes(q.get("exp")) ? q.get("exp") : "A",         // Grid view experiment: A pixel field, B plots, C strips
-    step: null };                                                 // guided story step 1-4, or null while exploring freely
+    step: null,                                                   // guided story step 1-4, or null while exploring freely
+    prot: q.get("prot") ? q.get("prot").split("|").filter(Boolean) : [] };      // protect tool: "s:<station id>" / "f:<facility>", joined by |
   // ?step=N restores a story step; a bare address starts the story; any other link (view, on, sc) is free exploration
   const askedStep = Number(q.get("step"));
   const START_STEP = askedStep >= 1 && askedStep <= 4 ? askedStep : (location.search.replace("?", "") === "" ? 1 : null);
+  // ------------------------------------------------------------------ protect tool (docs/network_tool.js): choose what to protect, see what it costs and saves
+  const TOOL = window.NetworkTool.create(D.network, W);
+  const toolOn = () => state.sc !== "0" && (state.on.blueline || state.on.assets) && (state.view === "planner" || state.view === "atlas");
+  let R = null, toolNote = "";               // live result for the current scenario and protections
+  function recompute() {
+    state.prot = [...new Set(state.prot)].filter((k) => TOOL.protectable(state.sc, k)).slice(0, TOOL.budget);      // only what floods in this scenario
+    R = state.sc === "0" ? null : TOOL.compute(state.sc, state.prot);
+    if (state.prot.length < TOOL.budget) toolNote = "";
+  }
+  const protName = (k) => { const id = k.slice(2);
+    const f = k[0] === "s" ? D.stations.features.find((x) => x.properties.id === id) : D.assets.features.find((x) => x.properties.net === id);
+    return f ? f.properties.name : id; };
   function writeURL() {                  // keep the address bar in step so any state can be shared or reloaded
-    if (state.step) { history.replaceState(null, "", "?step=" + state.step + location.hash); return; }
+    const prot = state.prot.length ? "&prot=" + state.prot.map(encodeURIComponent).join("|") : "";
+    if (state.step) { history.replaceState(null, "", "?step=" + state.step + prot + location.hash); return; }
     const p = new URLSearchParams(location.search);
+    p.delete("prot");
     p.delete("step");
     p.set("view", state.view);
     p.set("on", Object.keys(state.on).filter((k) => state.on[k]).join(","));
     p.set("sc", state.sc);
     if (state.lens === "off") p.delete("lens"); else p.set("lens", state.lens);
     if (state.view === "grid") p.set("exp", state.exp); else p.delete("exp");
-    history.replaceState(null, "", "?" + p.toString().replace(/%2C/g, ",") + location.hash);
+    history.replaceState(null, "", "?" + p.toString().replace(/%2C/g, ",") + prot + location.hash);
   }
   // the Overprint view uses the same toggles: each layer is one ink (owner type prints two)
   const OP = window.Overprint;
@@ -259,6 +274,10 @@ function main(W) {
     add({ id: "wetlands-line", type: "line", source: "wetlands", paint: { "line-color": C.wetland, "line-width": 1, "line-dasharray": [2, 1] } });
     add({ id: "unpave-fill", type: "fill", source: "parcels", paint: { "fill-color": C.contested, "fill-opacity": 0.75 } });       // step 4: filled, everything else faded
     add({ id: "unpave", type: "line", source: "parcels", filter: ["==", ["get", "unpave_candidate"], 1], paint: { "line-color": C.contested, "line-width": 1.8, "line-dasharray": [2, 1.5] } });
+    // protect tool: contested ground ceded to nature to protect a station or facility (filtered to the claimed parcels)
+    src("claims", N.claim_parcels);
+    add({ id: "claims-fill", type: "fill", source: "claims", filter: false, paint: { "fill-color": C.contested, "fill-opacity": 0.8 } });
+    add({ id: "claims-line", type: "line", source: "claims", filter: false, paint: { "line-color": "#b34700", "line-width": 1.2 } });
     add({ id: "aoi", type: "line", source: "aoi", paint: T.isAtlas ? { "line-color": "#111", "line-width": 1, "line-dasharray": [0.6, 2.4] } : { "line-color": "#333", "line-width": 1.4, "line-dasharray": [4, 3] } });
     // transit: track between network stations; a link is unusable when either end is flooded or cut off
     const lw = T.isAtlas ? zoomW(1, 2.2, 7) : zoomW(1, 1.6, 5);
@@ -314,6 +333,25 @@ function main(W) {
   }
   const nodryURL = (() => { const c = document.createElement("canvas"); c.width = c.height = 26; nodryIcon(c.getContext("2d"), 26); return c.toDataURL(); })();
 
+  // ------------------------------------------------------------------ protect tool: the network sources redrawn from the live result
+  let liveKey = null, LIVE_DATA = null;
+  function liveData() {
+    const s = slr(), key = s + "|" + state.prot.join("|");
+    if (key === liveKey) return LIVE_DATA;
+    liveKey = key;
+    const N = D.network, copy = (fc, fn) => ({ type: "FeatureCollection", features: fc.features.map((f) => ({ type: "Feature", geometry: f.geometry, properties: fn(Object.assign({}, f.properties)) })) });
+    if (!R) { LIVE_DATA = { stations: D.stations, links: N.links, assets: D.assets, halos: N.halos }; return LIVE_DATA; }
+    const st = R.status, down = (id) => st[id] === "flooded" || st[id] === "cut off";
+    LIVE_DATA = {
+      stations: copy(D.stations, (p) => { p.live = st[p.id] || p["status_" + s]; p.trips_live = R.tripsByStation[p.id]; return p; }),
+      links: copy(N.links, (p) => { p.dead_live = down(p.a) || down(p.b) ? 1 : 0; return p; }),
+      assets: copy(D.assets, (p) => { if (state.prot.includes("f:" + p.net) && p["flooded_" + s]) { p.prot = 1; p["nodry_" + s] = 0; } return p; }),
+      halos: copy(N.halos, (p) => { const back = p.scenario === s ? R.movedBack[p.group + "|" + p.to] || 0 : 0;
+        if (back) { p.households_moved -= back; p.load_increase = p.households_before ? p.households_moved / p.households_before : 0; } return p; }),
+    };
+    return LIVE_DATA;
+  }
+
   // ------------------------------------------------------------------ apply state
   function paint(m, T) {
     const s = slr(), wet = s !== "0", on = state.on, focus = focusMode(), n = state.step;
@@ -363,20 +401,30 @@ function main(W) {
     ["assets", "halos", "fallbacks", "nodry"].forEach((id) => vis(id, on.assets));
     ["fallbacks-label", "halos-label", "nodry-label"].forEach((id) => vis(id, on.assets && !n));      // in the story: named on hover only, bar the step's top items
     // network results for the chosen scenario (map/network.py); today nothing is flooded or cut off
-    const dead = wet ? ["==", ["get", "dead_" + s], 1] : false;
+    // the protect tool redraws stations, track, facilities and halos from the live result (docs/network_tool.js)
+    const L = liveData();
+    if (m.__liveKey !== liveKey) { m.__liveKey = liveKey; ["stations", "links", "assets", "halos"].forEach((k) => m.getSource(k).setData(L[k])); }
+    const dead = wet ? ["==", ["get", "dead_live"], 1] : false;
     m.setFilter("links", ["!", dead]); m.setFilter("links-dead", dead);
-    const status = wet ? ["coalesce", ["get", "status_" + s], "open"] : "open";
+    const status = wet ? ["coalesce", ["get", "live"], "open"] : "open";
     const openInk = T.isAtlas ? "#111" : C.node;
     m.setPaintProperty("stations", "circle-color", ["match", status, "flooded", C.alert, "cut off", T.hole, openInk]);
-    m.setPaintProperty("stations", "circle-stroke-color", ["match", status, "cut off", C.cutoff, T.hole]);
-    m.setPaintProperty("stations", "circle-stroke-width", ["match", status, "cut off", 2.6, 1.3]);
-    const thisTide = ["==", ["get", "scenario"], s], bigLoad = ["all", thisTide, [">=", ["get", "load_increase"], SD.halo_min_load]];
+    m.setPaintProperty("stations", "circle-stroke-color", ["match", status, "cut off", C.cutoff, "protected", C.contested, T.hole]);
+    m.setPaintProperty("stations", "circle-stroke-width", ["match", status, "cut off", 2.6, "protected", 3, 1.3]);
+    const protFac = state.prot.filter((k) => k[0] === "f").map((k) => k.slice(2));
+    const thisTide = ["all", ["==", ["get", "scenario"], s], ["!", ["in", ["get", "fid"], ["literal", protFac]]]];       // a protected facility needs no fallback
+    const bigLoad = ["all", ["==", ["get", "scenario"], s], [">=", ["get", "load_increase"], SD.halo_min_load]];
     m.setFilter("fallbacks", thisTide); m.setFilter("fallbacks-label", thisTide);
     m.setFilter("halos", bigLoad); m.setFilter("halos-label", bigLoad);
     const nd = wet ? [">", ["coalesce", ["get", "nodry_" + s], 0], 0] : false;
     m.setFilter("nodry", nd); m.setFilter("nodry-label", nd);
     if (wet) m.setLayoutProperty("nodry-label", "text-field", ["concat", ["number-format", ["get", "nodry_" + s], { locale: "en-US" }], " households,\nno dry route"]);
-    m.setPaintProperty("assets", "circle-color", wet ? ["case", ["==", ["get", "flooded_" + s], 1], C.alert, C.node] : C.node);
+    const isProt = ["==", ["coalesce", ["get", "prot"], 0], 1];
+    m.setPaintProperty("assets", "circle-color", wet ? ["case", isProt, C.node, ["==", ["get", "flooded_" + s], 1], C.alert, C.node] : C.node);
+    m.setPaintProperty("assets", "circle-stroke-color", wet ? ["case", isProt, C.contested, "#fff"] : "#fff");
+    m.setPaintProperty("assets", "circle-stroke-width", wet ? ["case", isProt, 3, 1.5] : 1.5);
+    const claimed = ["in", ["get", "pid"], ["literal", R && toolOn() ? R.parcels : []]];
+    ["claims-fill", "claims-line"].forEach((id) => { m.setFilter(id, claimed); vis(id, !!(R && toolOn() && R.parcels.length)); });
     ["power-subs", "power-label"].forEach((id) => vis(id, on.power));
 
     vis("stores", on.stores); vis("stores-label", on.stores);
@@ -387,6 +435,7 @@ function main(W) {
   }
 
   function apply() {
+    recompute();
     paint(planner, THEME.planner); paint(atlas, THEME.atlas);
     // which map is on top, and what the lens shows
     const isGrid = state.view === "grid";
@@ -440,11 +489,27 @@ function main(W) {
   function renderSummary() {
     $("#summary").hidden = !(state.on.blueline || state.on.assets) || state.view === "ink" || state.view === "grid";      // only with the network on
     const s = slr(), x = D.network.summary[s], at = s === "0" ? "Today" : `At ${SLR_LABEL[s].replace("at ", "")}`;
+    if (R && toolOn()) { $("#summary").innerHTML = `<div class="sum-head">${at}</div>` + scoreboard(); return; }
     $("#summary").innerHTML = `<div class="sum-head">${at}</div>` + (s === "0" && !x.flooded ? `<div class="muted small">No station or facility floods; the network runs as it does now.</div>` :
       `<div class="sum-row"><b>${fmt(x.flooded)}</b> stations flooded · <b>${fmt(x.cut_off)}</b> cut off</div>` +
       `<div class="sum-row"><b>${fmt(x.trips_lost)}</b> modelled weekday trips lost (${Math.round(x.trip_share_lost * 100)}%)</div>` +
       `<div class="sum-row"><b>${fmt(x.households_no_fire_route)}</b> households with no dry route to a fire station</div>` +
       (x.best_reopen ? `<div class="sum-row">Reopening <b>${esc(x.best_reopen)}</b> alone would save the most: ${fmt(x.best_reopen_trips)} trips</div>` : `<div class="sum-row muted">No station floods, so none to reopen.</div>`));
+  }
+  // the protect tool's scoreboard: every number from docs/network_tool.js (the network.py model and data)
+  const GROUP_TO = { fire: "a fire station", school_shelter: "a school or shelter", hospital: "a hospital", police: "a police station" };
+  function scoreboard() {
+    const used = R.protected.length, B = TOOL.budget, groups = Object.keys(R.nodryBase).filter((g) => R.nodryBase[g] > 0);
+    const hint = toolNote || `Click a flooded station or facility to protect it. You have ${B}.`;
+    const nodry = groups.map((g, i) => `<b>${fmt(R.nodry[g])}</b> ${i ? "" : "households with no dry route "}to ${GROUP_TO[g] || g}`).join(" · ");
+    return `<div class="tool-hint small">${esc(hint)}</div>` +
+      `<div class="sum-row"><b>${fmt(R.flooded)}</b> stations flooded · <b>${fmt(R.cutOff)}</b> cut off</div>` +
+      `<div class="sum-row"><b>${fmt(R.tripsLost)}</b> modelled weekday trips lost (${Math.round(R.tripsLost / R.allTrips * 100)}%)</div>` +
+      (nodry ? `<div class="sum-row">${nodry}</div>` : "") +
+      `<div class="score"><div><b>${used} / ${B}</b><span>protections used</span></div><div><b>${fmt(R.tripsSaved)}</b><span>modelled trips saved</span></div>` +
+      `<div><b>${fmt(R.reconnected)}</b><span>households reconnected</span></div><div class="ceded"><b>${R.haCeded.toFixed(1)} ha</b><span>ceded to nature</span></div></div>` +
+      (used ? `<ul class="prot-list">${R.protected.map((k) => `<li>${esc(protName(k))}: ${R.byKey[k].parcels} public paved parcel${R.byKey[k].parcels === 1 ? "" : "s"}, ${R.byKey[k].ha.toFixed(1)} ha</li>`).join("")}</ul>` : "") +
+      `<button type="button" class="reset" id="tool-reset"${used ? "" : " disabled"}>Reset</button>`;
   }
   // the "Who leads" rule in words, built from weights.json so it always matches what map/significance.py did
   function sigRule(F) {
@@ -469,6 +534,8 @@ function main(W) {
   const grad = (colors) => `<span class="grad" style="background:linear-gradient(90deg,${colors.join(",")})"></span>`;
   const dot = (fill, stroke, w, px) => `<span class="sw dot" style="background:${fill};border:${w}px solid ${stroke};width:${px}px;height:${px}px"></span>`;
   const dash = (color) => `<span class="sw line dash" style="border-color:${color}"></span>`;
+  const toolLegend = () => !R || !R.protected.length ? [] : [line(dot(C.node, C.contested, 2.5, 12), "Protected: stays open"),
+    line(box(C.contested), "Ceded to nature to protect this", `Public paved parcels in the +${slr()} in flood within ${TOOL.radius} m of each protected station or facility: the Living Edge / Unpave and Absorb trade. Each parcel counts once.`)];
   function renderLegend() {
     renderSummary();
     infoN = 0;
@@ -505,6 +572,7 @@ function main(W) {
         line(ring, `Extra load of ${Math.round(SD.halo_min_load * 100)}% or more`, "A dry fallback that takes on households from a flooded facility; ring area grows with the extra load. Dashed line = route to it."),
         ctx(line(`<span class="sw line" style="border-image:linear-gradient(90deg,${C.lines.blue} 0 50%,${C.lineGrey} 50% 100%) 1"></span>`, "Blue Line; other lines grey")),
         ctx(line(box(C.flood36), `High tide, +${s} in`)));
+      if (n === 3) rows.push(...toolLegend());
       if (n === 4) rows.push(line(box(C.contested), `Public paved, in +${s} in flood`, `${cap(owners)} land at least ${pm}% paved, touching the flood.`), ctx(tide));
       $("#legend").innerHTML = rows.join("");
       $("#legend-panel").style.display = ""; return;
@@ -540,6 +608,7 @@ function main(W) {
         rows.push(line(`<img src="${nodryURL}" width="13" height="13" alt="" style="margin:0 2px">`, "Households with no dry route"));
       }
     }
+    if (toolOn()) rows.push(...toolLegend());
     if (on.stores) rows.push(line(dot(C.grocer, "#fff", 1, 10), "Food store", "Dark = grocer (larger = supermarket), light = convenience store" + (wet ? "; red ring = under water." : ".")));
     if (on.unpave) rows.push(focus && wet ? line(box(C.contested), `Public paved, in +${s} in flood`, `${cap(owners)} land at least ${pm}% paved, touching the flood.`)
       : line(dash(C.contested), "Public paved land", `${cap(owners)} land at least ${pm}% paved.`));
@@ -554,6 +623,7 @@ function main(W) {
   // pick(e) returns { lngLat, html } for what is under the pointer, or null
   function wireTips(m, pick) {
     const pop = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10 });
+    m.__pop = pop;                       // the protect tool closes it on a click, so it never shows the numbers from before
     let raf = 0;
     m.on("mousemove", (e) => {
       if (raf) return;
@@ -593,6 +663,7 @@ function main(W) {
     const kind = esc(ASSET_LABEL[p.asset_type] || p.asset_type);
     if (id === "assets" || id === "nodry") {
       const flooded = wet && p["flooded_" + s], load = s !== "0" && D.network.halos.features.find((h) => h.properties.scenario === s && h.properties.to === p.name);
+      if (flooded && p.prot) return tipHTML(p.name ? esc(p.name) : kind, warn(`${kind}, protected at ${tideShort(s)}`, C.contested), "Its households keep their route");
       return tipHTML(p.name ? esc(p.name) : kind, flooded ? warn(`${kind}, floods at ${tideShort(s)}`) : kind,
         flooded ? (p["nodry_" + s] > 0 ? warn(`${fmt(p["nodry_" + s])} households with no dry route`) : p["added_m_" + s] != null ? `+${fmt(p["added_m_" + s])} m to ${esc(p["fallback_" + s])}` : "")
           : load ? warn(`+${Math.round(load.properties.load_increase * 100)}% load from ${esc(load.properties.absorbs_from)}`, C.load) : "");
@@ -606,10 +677,10 @@ function main(W) {
     }
     if (id === "stores") return tipHTML(esc(p.name), esc(p.type), wet && p["c" + s] ? warn(`Under water at ${tideShort(s)}`) : "");
     // stations: name, status in the chosen scenario, one number (trips lost, or the node weight today)
-    const st = wet ? p["status_" + s] : "open";
-    const status = st === "flooded" ? warn(`Flooded at ${tideShort(s)}`) : st === "cut off" ? warn(`Cut off at ${tideShort(s)}, still dry`, C.cutoff) : wet ? `Open at ${tideShort(s)}` : "Open today";
+    const st = wet ? p.live || p["status_" + s] : "open";
+    const status = st === "protected" ? warn(`Protected at ${tideShort(s)}`, C.contested) : st === "flooded" ? warn(`Flooded at ${tideShort(s)}`) : st === "cut off" ? warn(`Cut off at ${tideShort(s)}, still dry`, C.cutoff) : wet ? `Open at ${tideShort(s)}` : "Open today";
     return tipHTML(`${esc(p.name)} · ${esc(p.lines)} Line`, status,
-      wet ? `${fmt(p["trips_lost_" + s] || 0)} modelled weekday trips lost` : p.weight != null ? `Node weight ${p.weight.toFixed(2)} (draft)` : "");
+      wet ? `${fmt((p.trips_live != null ? p.trips_live : p["trips_lost_" + s]) || 0)} modelled weekday trips lost` : p.weight != null ? `Node weight ${p.weight.toFixed(2)} (draft)` : "");
   }
 
   // ------------------------------------------------------------------ wiring
@@ -663,6 +734,20 @@ function main(W) {
       const was = state.on[t.value];
       leaveStory(); g.forEach((k) => { state.on[k] = false; }); state.on[t.value] = !was; apply();
     });
+    // protect tool: click a flooded station or facility to protect it (or to free it again)
+    [planner, atlas].forEach((m) => m.on("click", (e) => {
+      if (!toolOn() || !maps[state.view] || maps[state.view] !== m) return;
+      const hits = m.queryRenderedFeatures(e.point, { layers: ["stations", "nodry", "assets"].filter((id) => m.getLayoutProperty(id, "visibility") !== "none") });
+      const key = hits.map((f) => (f.layer.id === "stations" ? "s:" + f.properties.id : "f:" + f.properties.net)).find((k) => TOOL.protectable(state.sc, k));
+      if (!key) return;
+      toolNote = "";
+      if (state.prot.includes(key)) state.prot = state.prot.filter((k) => k !== key);
+      else if (state.prot.length >= TOOL.budget) toolNote = `All ${TOOL.budget} used. Click a protected one to free it.`;
+      else state.prot = state.prot.concat(key);
+      m.__pop.remove();
+      apply();
+    }));
+    $("#legend-panel").addEventListener("click", (e) => { if (!e.target.closest("#tool-reset")) return; state.prot = []; toolNote = ""; apply(); });
     // the guided story: Back / Next and the step dots
     const cur = () => state.step || lastStep;
     $("#step-back").addEventListener("click", () => goStep(state.step ? Math.max(1, cur() - 1) : cur(), true));

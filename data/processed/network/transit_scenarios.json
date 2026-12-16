@@ -43,5 +43,999 @@
   "trip_share_lost": 0.2543,
   "largest_piece_before": 112,
   "largest_piece_after": 85
+ },
+ "graph": {
+  "nodes": [
+   [
+    "23 Dry Dock Ave",
+    37.2459
+   ],
+   [
+    "27 Dry Dock Ave",
+    62.4778
+   ],
+   [
+    "88 Black Falcon Ave",
+    null
+   ],
+   [
+    "Airport",
+    6741.5901639344265
+   ],
+   [
+    "Airport Terminal A",
+    574.0376
+   ],
+   [
+    "Airport Terminal B1",
+    832.1093000000001
+   ],
+   [
+    "Airport Terminal B2",
+    null
+   ],
+   [
+    "Airport Terminal C",
+    553.9239
+   ],
+   [
+    "Airport Terminal E",
+    609.7376
+   ],
+   [
+    "Amory Street",
+    382.0
+   ],
+   [
+    "Andrew",
+    3915.4590163934427
+   ],
+   [
+    "Aquarium",
+    3387.27868852459
+   ],
+   [
+    "Arlington",
+    3875.72131147541
+   ],
+   [
+    "Assembly",
+    3155.622950819672
+   ],
+   [
+    "Babcock Street",
+    388.0
+   ],
+   [
+    "Back Bay",
+    11269.95081967213
+   ],
+   [
+    "Back Of The Hill",
+    199.0
+   ],
+   [
+    "Ball Square",
+    153.23109090909088
+   ],
+   [
+    "Beachmont",
+    2885.1639344262294
+   ],
+   [
+    "Bellingham Square",
+    630.8000000000001
+   ],
+   [
+    "Black Falcon Ave",
+    67.1816
+   ],
+   [
+    "Blandford Street",
+    463.0
+   ],
+   [
+    "Boston University Central",
+    493.0
+   ],
+   [
+    "Boston University East",
+    474.0
+   ],
+   [
+    "Bowdoin",
+    1804.4754098360656
+   ],
+   [
+    "Box District",
+    525.8
+   ],
+   [
+    "Boylston",
+    4161.803278688524
+   ],
+   [
+    "Brigham Circle",
+    646.0
+   ],
+   [
+    "Broadway",
+    4049.901639344262
+   ],
+   [
+    "Brookline Village",
+    511.0
+   ],
+   [
+    "Central",
+    9119.459016393443
+   ],
+   [
+    "Charles/MGH",
+    6756.459016393443
+   ],
+   [
+    "Chelsea",
+    1093.5
+   ],
+   [
+    "Chinatown",
+    4299.081967213115
+   ],
+   [
+    "Chinatown Gate",
+    127.8
+   ],
+   [
+    "Community College",
+    3713.344262295082
+   ],
+   [
+    "Coolidge Corner",
+    957.0
+   ],
+   [
+    "Copley",
+    8271.852459016394
+   ],
+   [
+    "Courthouse",
+    2513.590163934426
+   ],
+   [
+    "Davis",
+    5540.524590163935
+   ],
+   [
+    "Design Center",
+    192.1984
+   ],
+   [
+    "Downtown Crossing",
+    12379.213114754099
+   ],
+   [
+    "East Berkeley Street",
+    898.6666
+   ],
+   [
+    "East Somerville",
+    78.67545454545456
+   ],
+   [
+    "Eastern Avenue",
+    494.3
+   ],
+   [
+    "Essex St @ Atlantic Ave",
+    586.1
+   ],
+   [
+    "Fenway",
+    419.0
+   ],
+   [
+    "Fenwood Road",
+    297.0
+   ],
+   [
+    "Fields Corner",
+    2943.1147540983607
+   ],
+   [
+    "Forest Hills",
+    8254.754098360656
+   ],
+   [
+    "Gilman Square",
+    296.26214285714286
+   ],
+   [
+    "Government Center",
+    5242.508196721312
+   ],
+   [
+    "Green Street",
+    2245.5409836065573
+   ],
+   [
+    "Harbor St",
+    88.0195
+   ],
+   [
+    "Harvard",
+    11834.180327868853
+   ],
+   [
+    "Hawes Street",
+    216.0
+   ],
+   [
+    "Haymarket",
+    6717.295081967213
+   ],
+   [
+    "Heath Street",
+    178.0
+   ],
+   [
+    "Herald Street",
+    581.5212
+   ],
+   [
+    "Hynes Convention Center",
+    5625.163934426229
+   ],
+   [
+    "JFK/UMass",
+    6149.295081967213
+   ],
+   [
+    "Jackson Square",
+    3634.688524590164
+   ],
+   [
+    "Kendall/MIT",
+    10337.967213114754
+   ],
+   [
+    "Kenmore",
+    4249.2786885245905
+   ],
+   [
+    "Kent Street",
+    275.0
+   ],
+   [
+    "Lechmere",
+    241.60816666666668
+   ],
+   [
+    "Lenox St",
+    504.6955
+   ],
+   [
+    "Longwood",
+    417.0
+   ],
+   [
+    "Longwood Medical Area",
+    574.0
+   ],
+   [
+    "Magoun Square",
+    125.34648148148148
+   ],
+   [
+    "Massachusetts Ave (Silver)",
+    794.9036
+   ],
+   [
+    "Massachusetts Ave (Orange)",
+    3806.0
+   ],
+   [
+    "Maverick",
+    8459.557377049181
+   ],
+   [
+    "Medford/Tufts",
+    239.75454545454545
+   ],
+   [
+    "Melnea Cass Blvd",
+    380.1133
+   ],
+   [
+    "Mission Park",
+    416.0
+   ],
+   [
+    "Museum Of Fine Arts",
+    520.0
+   ],
+   [
+    "North Station",
+    13741.245901639344
+   ],
+   [
+    "Northeastern",
+    608.0
+   ],
+   [
+    "Northern Ave",
+    null
+   ],
+   [
+    "Nubian",
+    2407.1528
+   ],
+   [
+    "Orient Heights",
+    3700.934426229508
+   ],
+   [
+    "Park Street",
+    10007.459016393443
+   ],
+   [
+    "Porter",
+    4648.098360655737
+   ],
+   [
+    "Prudential",
+    2209.7868852459014
+   ],
+   [
+    "Revere Beach",
+    2620.901639344262
+   ],
+   [
+    "Riverway",
+    487.0
+   ],
+   [
+    "Roxbury Crossing",
+    3698.2950819672133
+   ],
+   [
+    "Ruggles",
+    7862.918032786885
+   ],
+   [
+    "Saint Marys Street",
+    429.0
+   ],
+   [
+    "Saint Paul Street",
+    434.0
+   ],
+   [
+    "Savin Hill",
+    1562.2131147540983
+   ],
+   [
+    "Science Park/West End",
+    672.0983606557377
+   ],
+   [
+    "Silver Line Way",
+    1148.0779
+   ],
+   [
+    "South Station",
+    13793.442622950819
+   ],
+   [
+    "State",
+    8971.032786885246
+   ],
+   [
+    "Stony Brook",
+    2296.0819672131147
+   ],
+   [
+    "Suffolk Downs",
+    622.5573770491803
+   ],
+   [
+    "Sullivan Square",
+    4669.196721311476
+   ],
+   [
+    "Symphony",
+    1050.8360655737704
+   ],
+   [
+    "Temple Pl @ Washington St",
+    1096.7258
+   ],
+   [
+    "Tide St",
+    362.0598
+   ],
+   [
+    "Tremont St @ Boylston Station",
+    224.3179
+   ],
+   [
+    "Tufts Medical Center",
+    4755.081967213115
+   ],
+   [
+    "Union Park Street",
+    948.2355
+   ],
+   [
+    "Union Square",
+    148.63090909090906
+   ],
+   [
+    "Wellington",
+    4749.163934426229
+   ],
+   [
+    "West Newton Street",
+    875.5722
+   ],
+   [
+    "Wonderland",
+    4522.803278688524
+   ],
+   [
+    "Wood Island",
+    1588.27868852459
+   ],
+   [
+    "Worcester Street",
+    594.6261
+   ],
+   [
+    "World Trade Center",
+    1309.5901639344263
+   ]
+  ],
+  "edges": [
+   [
+    "23 Dry Dock Ave",
+    "Tide St"
+   ],
+   [
+    "23 Dry Dock Ave",
+    "27 Dry Dock Ave"
+   ],
+   [
+    "27 Dry Dock Ave",
+    "Black Falcon Ave"
+   ],
+   [
+    "88 Black Falcon Ave",
+    "Black Falcon Ave"
+   ],
+   [
+    "Airport",
+    "Maverick"
+   ],
+   [
+    "Airport",
+    "Wood Island"
+   ],
+   [
+    "Airport",
+    "Eastern Avenue"
+   ],
+   [
+    "Airport",
+    "Bellingham Square"
+   ],
+   [
+    "Airport",
+    "Northern Ave"
+   ],
+   [
+    "Airport",
+    "Airport Terminal E"
+   ],
+   [
+    "Airport",
+    "Airport Terminal A"
+   ],
+   [
+    "Airport",
+    "Harbor St"
+   ],
+   [
+    "Airport Terminal A",
+    "Airport Terminal B1"
+   ],
+   [
+    "Airport Terminal A",
+    "Harbor St"
+   ],
+   [
+    "Airport Terminal A",
+    "Airport Terminal E"
+   ],
+   [
+    "Airport Terminal A",
+    "Northern Ave"
+   ],
+   [
+    "Airport Terminal B1",
+    "Airport Terminal B2"
+   ],
+   [
+    "Airport Terminal B2",
+    "Airport Terminal C"
+   ],
+   [
+    "Airport Terminal C",
+    "Airport Terminal E"
+   ],
+   [
+    "Airport Terminal E",
+    "Northern Ave"
+   ],
+   [
+    "Airport Terminal E",
+    "Harbor St"
+   ],
+   [
+    "Amory Street",
+    "Babcock Street"
+   ],
+   [
+    "Amory Street",
+    "Boston University Central"
+   ],
+   [
+    "Andrew",
+    "Broadway"
+   ],
+   [
+    "Andrew",
+    "JFK/UMass"
+   ],
+   [
+    "Aquarium",
+    "State"
+   ],
+   [
+    "Aquarium",
+    "Maverick"
+   ],
+   [
+    "Arlington",
+    "Copley"
+   ],
+   [
+    "Arlington",
+    "Boylston"
+   ],
+   [
+    "Assembly",
+    "Sullivan Square"
+   ],
+   [
+    "Assembly",
+    "Wellington"
+   ],
+   [
+    "Back Bay",
+    "Massachusetts Ave (Orange)"
+   ],
+   [
+    "Back Bay",
+    "Tufts Medical Center"
+   ],
+   [
+    "Back Of The Hill",
+    "Heath Street"
+   ],
+   [
+    "Back Of The Hill",
+    "Riverway"
+   ],
+   [
+    "Ball Square",
+    "Medford/Tufts"
+   ],
+   [
+    "Ball Square",
+    "Magoun Square"
+   ],
+   [
+    "Beachmont",
+    "Suffolk Downs"
+   ],
+   [
+    "Beachmont",
+    "Revere Beach"
+   ],
+   [
+    "Bellingham Square",
+    "Chelsea"
+   ],
+   [
+    "Black Falcon Ave",
+    "Design Center"
+   ],
+   [
+    "Blandford Street",
+    "Boston University East"
+   ],
+   [
+    "Blandford Street",
+    "Kenmore"
+   ],
+   [
+    "Boston University Central",
+    "Boston University East"
+   ],
+   [
+    "Bowdoin",
+    "Government Center"
+   ],
+   [
+    "Box District",
+    "Eastern Avenue"
+   ],
+   [
+    "Box District",
+    "Chelsea"
+   ],
+   [
+    "Boylston",
+    "Park Street"
+   ],
+   [
+    "Brigham Circle",
+    "Fenwood Road"
+   ],
+   [
+    "Brigham Circle",
+    "Longwood Medical Area"
+   ],
+   [
+    "Broadway",
+    "South Station"
+   ],
+   [
+    "Brookline Village",
+    "Longwood"
+   ],
+   [
+    "Central",
+    "Kendall/MIT"
+   ],
+   [
+    "Central",
+    "Harvard"
+   ],
+   [
+    "Charles/MGH",
+    "Park Street"
+   ],
+   [
+    "Charles/MGH",
+    "Kendall/MIT"
+   ],
+   [
+    "Chinatown",
+    "Tufts Medical Center"
+   ],
+   [
+    "Chinatown",
+    "Downtown Crossing"
+   ],
+   [
+    "Chinatown Gate",
+    "Tufts Medical Center"
+   ],
+   [
+    "Chinatown Gate",
+    "Temple Pl @ Washington St"
+   ],
+   [
+    "Chinatown Gate",
+    "Essex St @ Atlantic Ave"
+   ],
+   [
+    "Chinatown Gate",
+    "South Station"
+   ],
+   [
+    "Community College",
+    "North Station"
+   ],
+   [
+    "Community College",
+    "Sullivan Square"
+   ],
+   [
+    "Coolidge Corner",
+    "Saint Paul Street"
+   ],
+   [
+    "Copley",
+    "Prudential"
+   ],
+   [
+    "Copley",
+    "Hynes Convention Center"
+   ],
+   [
+    "Courthouse",
+    "South Station"
+   ],
+   [
+    "Courthouse",
+    "World Trade Center"
+   ],
+   [
+    "Davis",
+    "Porter"
+   ],
+   [
+    "Design Center",
+    "Tide St"
+   ],
+   [
+    "Downtown Crossing",
+    "State"
+   ],
+   [
+    "Downtown Crossing",
+    "South Station"
+   ],
+   [
+    "Downtown Crossing",
+    "Park Street"
+   ],
+   [
+    "East Berkeley Street",
+    "Union Park Street"
+   ],
+   [
+    "East Berkeley Street",
+    "Herald Street"
+   ],
+   [
+    "East Somerville",
+    "Union Square"
+   ],
+   [
+    "East Somerville",
+    "Lechmere"
+   ],
+   [
+    "Essex St @ Atlantic Ave",
+    "South Station"
+   ],
+   [
+    "Essex St @ Atlantic Ave",
+    "World Trade Center"
+   ],
+   [
+    "Essex St @ Atlantic Ave",
+    "Temple Pl @ Washington St"
+   ],
+   [
+    "Essex St @ Atlantic Ave",
+    "Tufts Medical Center"
+   ],
+   [
+    "Fenway",
+    "Longwood"
+   ],
+   [
+    "Fenway",
+    "Saint Marys Street"
+   ],
+   [
+    "Fenway",
+    "Kenmore"
+   ],
+   [
+    "Fenwood Road",
+    "Mission Park"
+   ],
+   [
+    "Fields Corner",
+    "Savin Hill"
+   ],
+   [
+    "Forest Hills",
+    "Green Street"
+   ],
+   [
+    "Gilman Square",
+    "Magoun Square"
+   ],
+   [
+    "Gilman Square",
+    "Union Square"
+   ],
+   [
+    "Government Center",
+    "State"
+   ],
+   [
+    "Government Center",
+    "Park Street"
+   ],
+   [
+    "Government Center",
+    "Haymarket"
+   ],
+   [
+    "Green Street",
+    "Stony Brook"
+   ],
+   [
+    "Harbor St",
+    "Northern Ave"
+   ],
+   [
+    "Harbor St",
+    "Tide St"
+   ],
+   [
+    "Harvard",
+    "Porter"
+   ],
+   [
+    "Hawes Street",
+    "Kent Street"
+   ],
+   [
+    "Hawes Street",
+    "Saint Marys Street"
+   ],
+   [
+    "Haymarket",
+    "North Station"
+   ],
+   [
+    "Haymarket",
+    "State"
+   ],
+   [
+    "Herald Street",
+    "Tufts Medical Center"
+   ],
+   [
+    "Hynes Convention Center",
+    "Kenmore"
+   ],
+   [
+    "JFK/UMass",
+    "Savin Hill"
+   ],
+   [
+    "Jackson Square",
+    "Stony Brook"
+   ],
+   [
+    "Jackson Square",
+    "Roxbury Crossing"
+   ],
+   [
+    "Kenmore",
+    "Saint Marys Street"
+   ],
+   [
+    "Kent Street",
+    "Saint Paul Street"
+   ],
+   [
+    "Lechmere",
+    "Science Park/West End"
+   ],
+   [
+    "Lechmere",
+    "Union Square"
+   ],
+   [
+    "Lenox St",
+    "Melnea Cass Blvd"
+   ],
+   [
+    "Lenox St",
+    "West Newton Street"
+   ],
+   [
+    "Longwood Medical Area",
+    "Museum Of Fine Arts"
+   ],
+   [
+    "Massachusetts Ave (Silver)",
+    "Worcester Street"
+   ],
+   [
+    "Massachusetts Ave (Silver)",
+    "Nubian"
+   ],
+   [
+    "Massachusetts Ave (Orange)",
+    "Ruggles"
+   ],
+   [
+    "Melnea Cass Blvd",
+    "Nubian"
+   ],
+   [
+    "Mission Park",
+    "Riverway"
+   ],
+   [
+    "Museum Of Fine Arts",
+    "Northeastern"
+   ],
+   [
+    "North Station",
+    "Science Park/West End"
+   ],
+   [
+    "Northeastern",
+    "Symphony"
+   ],
+   [
+    "Northern Ave",
+    "Silver Line Way"
+   ],
+   [
+    "Orient Heights",
+    "Wood Island"
+   ],
+   [
+    "Orient Heights",
+    "Suffolk Downs"
+   ],
+   [
+    "Prudential",
+    "Symphony"
+   ],
+   [
+    "Revere Beach",
+    "Wonderland"
+   ],
+   [
+    "Roxbury Crossing",
+    "Ruggles"
+   ],
+   [
+    "Silver Line Way",
+    "World Trade Center"
+   ],
+   [
+    "South Station",
+    "Temple Pl @ Washington St"
+   ],
+   [
+    "South Station",
+    "Tufts Medical Center"
+   ],
+   [
+    "Temple Pl @ Washington St",
+    "Tremont St @ Boylston Station"
+   ],
+   [
+    "Temple Pl @ Washington St",
+    "Tufts Medical Center"
+   ],
+   [
+    "Tremont St @ Boylston Station",
+    "Tufts Medical Center"
+   ],
+   [
+    "Union Park Street",
+    "West Newton Street"
+   ],
+   [
+    "West Newton Street",
+    "Worcester Street"
+   ]
+  ]
  }
 }

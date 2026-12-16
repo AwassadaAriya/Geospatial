@@ -327,6 +327,9 @@ def part_a(W, floods, outline, streets):
               f" ({total / all_trips:.1%}) | largest connected piece {G.number_of_nodes()} -> {big} stations")
     df.index.name = "id"
     edges = pd.DataFrame([(a, b, round(d["length"]), d["line"], d["geom"].wkt) for a, b, d in G.edges(data=True)], columns=["a", "b", "length_m", "line", "wkt"])
+    # the graph exactly as trips_lost() reads it (node order, unrounded starts), so the page's protect tool reruns the same model
+    scen["graph"] = {"nodes": [[n, None if pd.isna(v) else float(v)] for n, v in rid["starts"].reindex(list(G.nodes)).items()],
+                     "edges": [[a, b] for a, b in G.edges()]}
     return df, edges, scen
 
 
@@ -396,7 +399,7 @@ def part_b(W, floods, streets):
     cols = ["name", "asset_type", "group"] + [f"flooded_{s}" for s in SCENARIOS] + ["households_served", "added_m_if_closed",
             "rank_households_served", "rank_added_distance", "weight"]
     a_out = a[cols].assign(x=a.geometry.x, y=a.geometry.y)
-    return a_out, fac, second
+    return a_out, fac, second, dep
 
 
 def facility_weights(a, full, hh, W):
@@ -471,8 +474,9 @@ def main():
     st, edges, scen = part_a(W, floods, outline, streets)
     st.to_csv(OUT / "stations.csv"); edges.to_csv(OUT / "transit_links.csv", index=False)
     (OUT / "transit_scenarios.json").write_text(json.dumps(scen, indent=1))
-    fac_all, fac, second = part_b(W, floods, streets)
+    fac_all, fac, second, dep = part_b(W, floods, streets)
     fac_all.to_csv(OUT / "facilities.csv", index=False); fac.to_csv(OUT / "facility_fallbacks.csv", index=False)
+    dep.to_csv(OUT / "facility_dependencies.csv", index=False)     # households each flooded facility sends to each dry one (the page's protect tool)
     second.to_csv(OUT / "second_order_facilities.csv", index=False)
     subs = part_c(W, floods, st)
     subs.to_csv(OUT / "substation_service.csv", index=False)

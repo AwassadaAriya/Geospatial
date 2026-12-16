@@ -73,6 +73,11 @@
     "labels": { "Aquarium": "Aquarium", "Maverick": "Maverick", "Engine Co. 9, 2": "Engine Co. 9", "Engine Co. 5": "Engine Co. 5", "Suffolk Downs": "Suffolk Downs" }
   },
 
+  "protect_tool": {
+    "about": "The Urban section's protect tool (docs/network_tool.js). At +21 or +36 in, the reader may protect up to budget flooded stations or critical facilities. A protected station stays open and the trips are recomputed with the transit_consequence model. A protected facility keeps its own households' routes, so their no-dry-route count and the load it sent to dry fallbacks fall away. Each protection claims the contested ground within claim_radius_m of it: public paved parcels (contested_rule) that touch the flood, ceded to nature. export_web.py chooses those parcels; the page counts each parcel once.",
+    "budget": 3,
+    "claim_radius_m": 150
+  },
   "story_display": {
     "about": "What the guided story (docs/app.js STEPS) draws and labels. Display choices only; they change no computed number. Step 3 labels: the station whose reopening saves the most trips, the top cut_off_stations dry-but-cut-off stations by trips lost, the top flooded_facilities flooded facilities of facility_type by households left with no dry route, and the halos_labelled largest load halos. Everything else is labelled on hover only. Load halos are drawn only at halo_min_load extra load or more, in every view; context_opacity is how strongly the Who leads field shows when it is context (step 2).",
     "halo_min_load": 0.10,

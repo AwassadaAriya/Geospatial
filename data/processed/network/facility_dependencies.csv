@@ -1,0 +1,20 @@
+scenario,group,from,to,to_type,to_x,to_y,households_moved,to_households_before
+21,fire,"Engine CO. 9, 2",Engine CO. 5,fire_station,238686.85991752046,903284.8656374036,6517,6964
+21,fire,Fire Station,"Engine CO. 8, 1",fire_station,236808.23610516265,901793.0856213849,195,6708
+21,school_shelter,Mirabella Pool*,Eliot Bldg,school,236789.5352153992,901828.8036948417,203,1146
+21,school_shelter,Mirabella Pool*,585 Commercial Bldg,school,236474.7045842621,902075.1430574283,143,2480
+36,fire,"Engine CO. 9, 2",Engine CO. 5,fire_station,238686.85991752046,903284.8656374036,5225,6964
+36,fire,"Engine CO. 32, 9",Engine CO. 50,fire_station,236145.8986890526,902729.2654024588,1990,6377
+36,fire,Fire Station,"Engine CO. 8, 1",fire_station,236808.23610516265,901793.0856213849,195,6708
+36,school_shelter,Alighieri Bldg,Odonnell Bldg,school,238047.4472984869,903166.8783109877,111,995
+36,school_shelter,Alighieri Bldg,E Boston Central Catholic,school,237882.53417859366,902438.2508819841,51,2356
+36,school_shelter,Seaport Campus School,Charlestown High Bldg #1 -  Main,school,236147.19521307165,903382.3393505894,620,890
+36,school_shelter,Seaport Campus School,Harvard-Kent,school,236443.89127714047,902996.1900010312,268,596
+36,school_shelter,Seaport Campus School,Good Shepherd School,school,236108.00141188136,902679.5764461913,16,1878
+36,school_shelter,Paris Street Pool*,Mckay Bldg,school,238357.76377763477,902189.4132770898,55,1021
+36,school_shelter,Paris Street Pool*,Otis Bldg,school,238388.4654395384,902856.6087727968,41,1337
+36,school_shelter,Paris Street Pool*,Excel Academy Charter School - East Boston,school,239637.22736017013,903698.2264501761,36,1415
+36,school_shelter,Curley,Perry Bldg,school,238718.92308476413,898064.516122955,489,1114
+36,school_shelter,Curley,St Peter Academy,school,237935.20418619053,898182.8108352844,466,2029
+36,school_shelter,Mirabella Pool*,Eliot Bldg,school,236789.5352153992,901828.8036948417,203,1146
+36,school_shelter,Mirabella Pool*,585 Commercial Bldg,school,236474.7045842621,902075.1430574283,143,2480

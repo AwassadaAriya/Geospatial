@@ -213,29 +213,37 @@ def report(p, W, before=None):
         print(f"    {lo:.1f}-{hi:.1f}  {c:>6}  {'#' * int(round(60 * c / max(counts.max(), 1)))}")
     print("  by neighbourhood (mean):", p.groupby("neighborhood")["significance"].mean().round(2).sort_values().to_dict())
 
-    # natural share = pervious OR wetland OR open space (map/natural.py); urban share = NLCD 2021 impervious
+    print("\ntargets (area-weighted; natural = pervious, wetland or open space; urban = impervious):")
+    for name, r in targets(p, W).items():
+        if r is None:
+            print(f"  {name}: no parcels in zone '{W['targets'][name]['zone']}'"); continue
+        extra = f" (pervious only: {r['pervious_only']:.0%})" if r["kind"] == "natural" else ""
+        print(f"  {name} ({r['parcels']} parcels): {r['kind']} share {r['share']:.0%}{extra}, target >= {r['target']:.0%} -> {'met' if r['met'] else 'not met'}")
+
+
+def targets(p, W):
+    """Each target in weights.json, checked: area-weighted share over the parcels whose zone it names.
+    Natural share = pervious OR wetland OR open space (map/natural.py); urban share = NLCD 2021 impervious.
+    Also used by map/export_web.py for the numbers the page's story quotes."""
     if "natural_share" not in p.columns:
         raise SystemExit("parcels.parquet has no natural_share: run python map/pipeline.py score first")
     w = p["area_m2"].fillna(0)
     share = {"natural": p["natural_share"], "urban": p["impervious_frac"]}
-    print("\ntargets (area-weighted; natural = pervious, wetland or open space; urban = impervious):")
+    out = {}
     for name, t in W["targets"].items():
         if name == "about":
             continue
         m = p["sig_zone"] == t["zone"]
         if not m.any():
-            print(f"  {name}: no parcels in zone '{t['zone']}'"); continue
+            out[name] = None; continue
         kind = "natural" if "natural_share_min" in t else "urban"
-        want = t[f"{kind}_share_min"]
         v, ww = share[kind][m], w[m]
         ok = v.notna()
         have = float((v[ok] * ww[ok]).sum() / ww[ok].sum())
-        extra = ""
-        if kind == "natural":                                   # what the old definition (pervious only) gave
-            old = 1 - p["impervious_frac"][m]
-            extra = f" (pervious only: {float((old[ok] * ww[ok]).sum() / ww[ok].sum()):.0%})"
-        print(f"  {name} ({int(m.sum())} parcels): {kind} share {have:.0%}{extra}, target >= {want:.0%} -> {'met' if have >= want else 'not met'}")
-
+        old = 1 - p["impervious_frac"][m]                       # what the old definition (pervious only) gave
+        out[name] = {"zone": t["zone"], "kind": kind, "parcels": int(m.sum()), "share": round(have, 4), "target": t[f"{kind}_share_min"],
+                     "met": have >= t[f"{kind}_share_min"], "pervious_only": round(float((old[ok] * ww[ok]).sum() / ww[ok].sum()), 4)}
+    return out
 
 def main():
     W = load_weights()

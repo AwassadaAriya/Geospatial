@@ -114,3 +114,42 @@ details summary { cursor: pointer; padding: 2px 0; }
 #summary { margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid rgba(0,0,0,.08); font-size: 12px; line-height: 1.45; }
 #summary .sum-head { font-weight: 600; margin-bottom: 2px; }
 .sw.line.dash { border-top-style: dashed; }
+
+/* ---------- guided story (stepper) at the top of the panel ---------- */
+#story { padding: 12px 14px 14px; }
+.step-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+/* four numbered steps on a thin rail; the current one is filled */
+.dots { position: relative; display: flex; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.dots::before { content: ""; position: absolute; left: 11px; right: 11px; top: 50%; border-top: 1px solid var(--line); }
+.dots li { position: relative; }
+.dots button { width: 23px; height: 23px; padding: 0; border-radius: 50%; border: 1.3px solid #b9b7b1; background: #fff; color: var(--text-2);
+  font: 600 11px/1 "IBM Plex Sans", system-ui, sans-serif; cursor: pointer; display: grid; place-items: center; transition: background .15s, border-color .15s; }
+.dots button:hover { border-color: #111; color: #111; }
+.dots button.on { background: #111; border-color: #111; color: #fff; }
+.dots button:focus-visible, .arrow:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.arrows { display: flex; gap: 6px; }
+.arrow { width: 34px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--text);
+  font: 500 16px/1 "IBM Plex Sans", system-ui, sans-serif; cursor: pointer; display: grid; place-items: center; transition: background .15s, border-color .15s; }
+.arrow:hover:not(:disabled) { border-color: #111; }
+#step-next:not(:disabled) { background: #111; border-color: #111; color: #fff; }
+#step-next:hover:not(:disabled) { background: #333; }
+.arrow:disabled { color: #c4c2bd; background: var(--surface); border-color: var(--line); cursor: default; }
+#step-title { margin: 0 0 6px; font: 600 26px/1.1 "Cormorant Garamond", Georgia, serif; letter-spacing: -.005em; }
+#step-text { margin: 0; color: var(--text-2); font-size: 13.5px; line-height: 1.5; }
+/* the "All layers" drawer: the full layer list, folded away */
+#drawer > summary { border-top: 1px solid var(--line); }
+#seg-lens { display: flex; align-items: center; gap: 12px; } #seg-lens .ctl-label { display: inline; margin: 0; }
+details.sub { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 6px; }
+details.sub > summary { font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); }
+/* legend: one line per entry; longer text behind a small (i) */
+.lg-row { flex-wrap: wrap; }
+.lg-row .grad { width: 34px; height: 10px; border-radius: 2px; flex: none; }
+.info { margin-left: auto; width: 16px; height: 16px; flex: none; border-radius: 50%; border: 1px solid var(--text-3); background: #fff; color: var(--text-2);
+  font: italic 600 10px/14px Georgia, serif; padding: 0; cursor: pointer; text-align: center; }
+.info[aria-expanded="true"] { background: #111; color: #fff; border-color: #111; }
+.more { flex-basis: 100%; margin: 3px 0 4px 22px; font-size: 11.5px; color: var(--text-3); }
+#summary[hidden] { display: none; }
+.lg-row .lbl { flex: 1 1 0; min-width: 0; }
+/* story legend: the focus item at full strength, context items greyed */
+.lg-row.ctx { color: var(--text-3); } .lg-row.ctx .sw, .lg-row.ctx .grad { opacity: .45; }
+.cls-dot.urban { background: #2a2a2a; }

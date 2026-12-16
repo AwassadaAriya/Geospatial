@@ -99,19 +99,42 @@ def network_layers(fb):
         m = st[f"marginal_trips_{sc}"]
         best = m.idxmax() if m.notna().any() and m.max() > 0 else None
         fire = fb[(fb["scenario"].astype(str) == sc) & (fb["group"] == "fire")]
+        line = st.at[best, "lines"].split("/")[0] if best else None
+        on_line = st["lines"].str.split("/").apply(lambda ls: line in ls) if best else pd.Series(False, index=st.index)
         summary[sc] = {"flooded": int((st[f"status_{sc}"] == "flooded").sum()), "cut_off": int((st[f"status_{sc}"] == "cut off").sum()),
+                       "best_reopen_line": line.title() if line else None, "cut_off_on_best_line": int(((st[f"status_{sc}"] == "cut off") & on_line).sum()),
                        "trips_lost": int(scen[sc]["trips_lost"]), "trip_share_lost": scen[sc]["trip_share_lost"],
                        "households_no_fire_route": int(fire["households_no_dry_route"].sum()),
                        "fire_stations_flooded": int(len(fire)),
                        "best_reopen": st.at[best, "name"] if best else None, "best_reopen_trips": int(m.max()) if best else 0}
     # today: no flood extent, so nothing is flooded or cut off (the network as it runs now)
-    summary["0"] = {"flooded": 0, "cut_off": 0, "trips_lost": 0, "trip_share_lost": 0, "households_no_fire_route": 0,
+    summary["0"] = {"flooded": 0, "cut_off": 0, "best_reopen_line": None, "cut_off_on_best_line": 0, "trips_lost": 0, "trip_share_lost": 0, "households_no_fire_route": 0,
                     "fire_stations_flooded": 0, "best_reopen": None, "best_reopen_trips": 0}
     print("  network summary:", summary)
     return {"links": to_geojson(links, ["a", "b", "line"] + [f"dead_{sc}" for sc in SCENARIOS], tol=2.0),
             "fallbacks": to_geojson(lines, ["scenario", "group", "facility", "fallback", "added_m_median", "households_no_dry_route"]),
             "halos": to_geojson(halo, ["scenario", "group", "to", "absorbs_from", "households_moved", "load_increase"]),
             "summary": summary}
+
+
+def story_numbers(p):
+    """Every number the page's guided story quotes, computed here from the parcels (see docs/app.js STEPS)."""
+    from significance import targets
+    W = load_weights()
+    t = targets(p, W)
+    out = {"targets": t}
+    area = p["area_m2"].fillna(0)
+    for sc in SCENARIOS:
+        f = p[f"flood_frac_{sc}"].fillna(0)
+        wet = f * area                                             # flooded ground, m2
+        out[f"flooded_parcels_{sc}"] = int((f > 0).sum())
+        out[f"flooded_city_led_share_{sc}"] = round(float(wet[p["significance"] > 0.5].sum() / wet.sum()), 4) if wet.sum() else 0
+        cont = p["unpave_candidate"].astype(bool) & (f > 0)
+        out[f"public_paved_in_flood_{sc}"] = int(cont.sum())
+        out[f"public_paved_flooded_ha_{sc}"] = round(float(wet[cont].sum() / 1e4), 1)     # the part of them under water
+    out["public_paved"] = int(p["unpave_candidate"].astype(bool).sum())
+    print("  story numbers:", {k: v for k, v in out.items() if k != "targets"})
+    return out
 
 
 def main():
@@ -127,8 +150,9 @@ def main():
         raise SystemExit("parcels.parquet has no significance column: run python map/significance.py first")
     p["sig"] = p["significance"].round(3)
     p["unpave_candidate"] = p["unpave_candidate"].astype(int)
-    for sc in SCENARIOS:
-        p[f"ff{sc}"] = p[f"flood_frac_{sc}"].round(2)
+    for sc in SCENARIOS:          # share under water; any water at all shows as at least 0.01, so "ff > 0" matches the data
+        f = p[f"flood_frac_{sc}"].fillna(0)
+        p[f"ff{sc}"] = np.where(f > 0, np.maximum(f.round(2), 0.01), 0.0)
     write("parcels", to_geojson(p, ["owner_type", "impervious_frac", "unpave_candidate", "ff21", "ff36", "sig"], tol=0.7))
     write("aoi", to_geojson(load_neighborhoods(), ["name"], tol=1.5))
 
@@ -246,7 +270,8 @@ def main():
     write("shore", to_geojson(gpd.GeoDataFrame(rings, crs=CRS), ["i"]))
 
     write("stats", {"meta": {"parcels": int(len(p)), "bounds": [round(v, 4) for v in aoi.to_crs(4326).total_bounds],
-                             "svi_indicators": int(svi["vuln_n_indicators"].iloc[0])}})     # how many percentile ranks vuln_pct averages
+                             "svi_indicators": int(svi["vuln_n_indicators"].iloc[0]),     # how many percentile ranks vuln_pct averages
+                             "story": story_numbers(parcels)}})
 
 
 if __name__ == "__main__":

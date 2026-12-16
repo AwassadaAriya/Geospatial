@@ -1,7 +1,7 @@
 {
   "status": "draft",
   "about": "Our authored assumptions, in one place. Every number here is a DRAFT default for the team to revise. Edit a value, then rerun the scripts listed in 'rebuild' (from the repo root, inside .venv). The page reads this file directly for layer classes, sources and flood thresholds, so a reload picks those up.",
-  "rebuild": "python map/pipeline.py score && python map/network.py && python map/significance.py && python map/export_web.py && python map/ink_grid.py",
+  "rebuild": "python map/pipeline.py score && python map/network.py && python map/significance.py && python map/export_web.py && python map/ink_grid.py && python map/stamp_version.py",
 
   "classes": {
     "natural": "Water and living ground expanding back onto land the city filled and paved.",
@@ -62,6 +62,16 @@
     "about": "When a station or substation counts as under water: at least under_water_min_share of the circle of site_radius_m around it is inside the flood extent.",
     "site_radius_m": 40,
     "under_water_min_share": 0.25
+  },
+
+  "story_display": {
+    "about": "What the guided story (docs/app.js STEPS) draws and labels. Display choices only; they change no computed number. Step 3 labels: the station whose reopening saves the most trips, the top cut_off_stations dry-but-cut-off stations by trips lost, the top flooded_facilities flooded facilities of facility_type by households left with no dry route, and the halos_labelled largest load halos. Everything else is labelled on hover only. Load halos are drawn only at halo_min_load extra load or more, in every view; context_opacity is how strongly the Who leads field shows when it is context (step 2).",
+    "halo_min_load": 0.10,
+    "cut_off_stations": 1,
+    "flooded_facilities": 2,
+    "facility_type": "fire_station",
+    "halos_labelled": 1,
+    "context_opacity": 0.4
   },
 
   "significance_field": {

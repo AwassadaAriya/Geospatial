@@ -9,7 +9,13 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link href="style.css" rel="stylesheet">
+<script>
+  // one version string for every local file, so a reload never mixes a new page with cached scripts or styles.
+  // written by map/stamp_version.py (a hash of docs/*.js, *.css, *.json); app.js uses it for weights.json too
+  window.V = "4410fb16";
+  window.asset = (path) => path + "?v=" + window.V;
+  document.write('<link href="' + asset("style.css") + '" rel="stylesheet">');
+</script>
 </head>
 <body>
 <div id="stage">
@@ -27,34 +33,38 @@
   <div id="lens-ring"></div>
 </div>
 
-<aside id="panel" class="card" aria-label="Map controls">
-  <button type="button" class="card-head" aria-expanded="true" aria-controls="panel-body"><span class="card-title">Map controls</span><svg class="tog" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/><path class="chev" d="m8 9 3 3-3 3"/></svg></button>
+<aside id="panel" class="card" aria-label="Ceding Ground">
+  <button type="button" class="card-head" aria-expanded="true" aria-controls="panel-body"><span class="card-title">Ceding Ground</span><svg class="tog" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/><path class="chev" d="m8 9 3 3-3 3"/></svg></button>
   <div class="card-body" id="panel-body"><div>
-  <details class="acc" open>
-    <summary>Map view</summary>
-    <div class="acc-body">
-      <div class="field"><span class="ctl-label">View mode</span>
-        <div class="seg" id="seg-view" role="group" aria-label="View mode">
-          <button data-v="planner">Basemap</button><button data-v="atlas">Etching</button><button data-v="ink">Overprint</button>
-        </div></div>
+  <!-- guided story: four steps, each sets view, layers, scenario and camera (docs/app.js STEPS) -->
+  <section id="story" aria-live="polite">
+    <div class="step-nav">
+      <ol class="dots" id="step-dots" aria-label="Steps"></ol>
+      <div class="arrows">
+        <button type="button" class="arrow" id="step-back" aria-label="Previous step" title="Previous step (←)">←</button>
+        <button type="button" class="arrow" id="step-next" aria-label="Next step" title="Next step (→)">→</button>
+      </div>
     </div>
-  </details>
-  <details class="acc" open>
-    <summary>Map X-Ray</summary>
+    <h2 id="step-title"></h2>
+    <p id="step-text"></p>
+  </section>
+  <!-- everything else, for free exploration -->
+  <details class="acc" id="drawer">
+    <summary>All layers</summary>
     <div class="acc-body">
-      <div id="seg-lens">
+      <div class="field"><div class="seg" id="seg-view" role="group" aria-label="View">
+        <button data-v="planner">Basemap</button><button data-v="atlas">Etching</button><button data-v="ink">Overprint</button>
+      </div></div>
+      <div class="field" id="seg-lens"><span class="ctl-label">X-ray</span>
         <label class="chk"><input type="checkbox" data-lens="other"> <span id="lens-other">Etching</span></label>
         <label class="chk"><input type="checkbox" data-lens="sat"> Satellite</label>
       </div>
+      <div id="controls"></div>
+      <details class="sub" id="acc-data">
+        <summary>Data behind the weights</summary>
+        <div id="controls-data"></div>
+      </details>
     </div>
-  </details>
-  <details class="acc" open>
-    <summary>Layers</summary>
-    <div class="acc-body" id="controls"></div>
-  </details>
-  <details class="acc" id="acc-data">
-    <summary>Data behind the weights</summary>
-    <div class="acc-body" id="controls-data"></div>
   </details>
   </div></div>
 </aside>
@@ -63,29 +73,11 @@
   <div class="card-body"><div><section id="summary" aria-live="polite"></section><section id="legend"></section></div></div>
 </aside>
 
-<script src="data/stats.js"></script>
-<script src="data/parcels.js"></script>
-<script src="data/flood21.js"></script>
-<script src="data/flood36.js"></script>
-<script src="data/water.js"></script>
-<script src="data/aoi.js"></script>
-<script src="data/stores.js"></script>
-<script src="data/streets.js"></script>
-<script src="data/tracts.js"></script>
-<script src="data/svi.js"></script>
-<script src="data/blueline.js"></script>
-<script src="data/stations.js"></script>
-<script src="data/assets.js"></script>
-<script src="data/power_subs.js"></script>
-<script src="data/network.js"></script>
-<script src="data/wetlands.js"></script>
-<script src="data/open_space.js"></script>
-<script src="data/hexes.js"></script>
-<script src="data/land.js"></script>
-<script src="data/shore.js"></script>
-<script src="data/ink.js"></script>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="overprint.js"></script>
-<script src="app.js"></script>
+<script>
+  // local scripts in order, each with the version string
+  ["data/stats.js", "data/parcels.js", "data/flood21.js", "data/flood36.js", "data/water.js", "data/aoi.js", "data/stores.js", "data/streets.js", "data/tracts.js", "data/svi.js", "data/blueline.js", "data/stations.js", "data/assets.js", "data/power_subs.js", "data/network.js", "data/wetlands.js", "data/open_space.js", "data/hexes.js", "data/land.js", "data/shore.js", "data/ink.js", "overprint.js", "app.js"]
+    .forEach((f) => document.write('<script src="' + asset(f) + '"><\/script>'));
+</script>
 </body>
 </html>

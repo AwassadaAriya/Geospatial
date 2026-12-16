@@ -79,7 +79,7 @@
     "claim_radius_m": 150
   },
   "story_display": {
-    "about": "What the guided story (docs/app.js STEPS) draws and labels. Display choices only; they change no computed number. Step 3 labels: the station whose reopening saves the most trips, the top cut_off_stations dry-but-cut-off stations by trips lost, the top flooded_facilities flooded facilities of facility_type by households left with no dry route, and the halos_labelled largest load halos. Everything else is labelled on hover only. Load halos are drawn only at halo_min_load extra load or more, in every view; context_opacity is how strongly the Who leads field shows when it is context (step 2).",
+    "about": "What the guided story (docs/app.js STEPS) draws and labels. Display choices only; they change no computed number. The What breaks step labels: the station whose reopening saves the most trips, the top cut_off_stations dry-but-cut-off stations by trips lost, the top flooded_facilities flooded facilities of facility_type by households left with no dry route, and the halos_labelled largest load halos. Everything else is labelled on hover only. Load halos are drawn only at halo_min_load extra load or more, in every view; context_opacity is how strongly the Who leads field shows when it is context (The water returns step).",
     "halo_min_load": 0.10,
     "cut_off_stations": 1,
     "flooded_facilities": 2,

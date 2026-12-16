@@ -86,12 +86,13 @@ function main(W) {
   const SCEN = ["0", "21", "36"];
   const state = { view: VIEWS.includes(q.get("view")) ? q.get("view") : "planner", lens: LENSES.includes(q.get("lens")) ? q.get("lens") : "off", on: {},
     sc: SCEN.includes(q.get("sc")) ? q.get("sc") : null,         // flood scenario: today, +21 in, +36 in
-    exp: EXPS.includes(q.get("exp")) ? q.get("exp") : "A",         // Grid view experiment: A pixel field, B plots, C strips
-    step: null,                                                   // guided story step 1-4, or null while exploring freely
+    exp: EXPS.includes(q.get("exp")) ? q.get("exp") : "C",         // Grid view experiment: A pixel field, B plots, C strips (the default)
+    step: null,                                                   // guided story step 1-5, or null while exploring freely
     prot: q.get("prot") ? q.get("prot").split("|").filter(Boolean) : [] };      // protect tool: "s:<station id>" / "f:<facility>", joined by |
   // ?step=N restores a story step; a bare address starts the story; any other link (view, on, sc) is free exploration
   const askedStep = Number(q.get("step"));
-  const START_STEP = askedStep >= 1 && askedStep <= 4 ? askedStep : (location.search.replace("?", "") === "" ? 1 : null);
+  const N_STEPS = 5;                     // length of STEPS below
+  const START_STEP = askedStep >= 1 && askedStep <= N_STEPS ? askedStep : (location.search.replace("?", "") === "" ? 1 : null);
   // ------------------------------------------------------------------ protect tool (docs/network_tool.js): choose what to protect, see what it costs and saves
   const TOOL = window.NetworkTool.create(D.network, W);
   const toolOn = () => state.sc !== "0" && (state.on.blueline || state.on.assets) && (state.view === "planner" || state.view === "atlas");
@@ -172,21 +173,23 @@ function main(W) {
   const STORY = (S.meta && S.meta.story) || {};
   const pct = (x) => Math.round(x * 100) + "%";
   const STEPS = [
-    { title: "The ground today", sc: "0", on: ["sig"], cam: "all",
+    { key: "ground", title: "The ground today", sc: "0", on: ["sig"], cam: "all",
       text: () => { const b = Object.values(STORY.targets || {}).find((r) => r && r.zone === "nature");
         return `Nature should lead within ${W.significance_field.nature_band_m} m of the shore, yet only ${pct(b.share)} of that ground is unpaved or parkland.`; } },
-    { title: "The water returns", sc: "36", on: ["sig", "f36"], cam: "all",
+    { key: "water", title: "The water returns", sc: "36", on: ["sig", "f36"], cam: "all",
       text: () => `By the 2070s high tide reaches ${fmt(STORY.flooded_parcels_36)} parcels; ${pct(STORY.flooded_city_led_share_36)} of that flooded ground is where the city leads.` },
-    { title: "What breaks", sc: "36", on: ["f36", "blueline", "assets"], cam: "core",
+    { key: "hoods", title: "Neighbourhood by neighbourhood", sc: "36", on: ["f36"], view: "grid", exp: "C",       // Grid > Strips, its key open
+      text: () => grid.headline("C", "36") },
+    { key: "breaks", title: "What breaks", sc: "36", on: ["f36", "blueline", "assets"], cam: "core",
       text: () => { const x = D.network.summary["36"];
         return `${x.best_reopen} floods and ${x.cut_off_on_best_line} dry ${x.best_reopen_line} Line stations are cut off; reopening ${x.best_reopen} alone saves ${fmt(x.best_reopen_trips)} of ${fmt(x.trips_lost)} lost trips.`; } },
-    { title: "What can change sides", sc: "36", on: ["f36", "unpave"], cam: "all", focus: true,
+    { key: "change", title: "What can change sides", sc: "36", on: ["f36", "unpave"], cam: "all", focus: true,
       text: () => `${fmt(STORY.public_paved_in_flood_36)} public paved parcels meet the +36 in flood, ${Math.round(STORY.public_paved_flooded_ha_36)} hectares under water the city could give back.` },
   ];
-  // step 3 names only its top items (rules and counts in weights.json story_display); the rest are named on hover
+  // What breaks names only its top items (rules and counts in weights.json story_display); the rest are named on hover
   const SD = W.story_display;
   function storyLabels(n) {
-    const st = n && STEPS[n - 1]; if (!st || n !== 3) return [];
+    const st = n && STEPS[n - 1]; if (!st || st.key !== "breaks") return [];
     const s = st.sc, x = D.network.summary[s], out = [], by = (k) => (a, b) => (b.properties[k] || 0) - (a.properties[k] || 0);
     const put = (f, text) => out.push({ type: "Feature", geometry: f.geometry, properties: { text } });
     const sts = D.stations.features;
@@ -201,11 +204,13 @@ function main(W) {
   let lastStep = START_STEP || 1;
   function goStep(n, animate) {
     const st = STEPS[n - 1];
-    state.step = lastStep = n; state.view = "planner"; state.lens = "off"; state.sc = st.sc;
+    state.step = lastStep = n; state.view = st.view || "planner"; state.lens = "off"; state.sc = st.sc;
+    if (st.exp) state.exp = st.exp;          // the Grid's colour chips are always shown; its annotated example stays as the visitor left it
     LIVE.concat(TRACT_KEYS).forEach((k) => { state.on[k] = st.on.includes(k); });
     apply();
-    maps[state.view].fitBounds(CAMS[st.cam], { padding: PAD(), duration: animate ? 1400 : 0 });
+    if (st.cam) maps[state.view].fitBounds(CAMS[st.cam], { padding: PAD(), duration: animate ? 1400 : 0 });
   }
+  const stepKey = () => state.step && STEPS[state.step - 1].key;
   const leaveStory = () => { state.step = null; };       // any hand change to layers, view or x-ray: free exploration from here
   const focusMode = () => !!(state.step && STEPS[state.step - 1].focus);
   function renderStory() {
@@ -272,7 +277,7 @@ function main(W) {
     add({ id: "open-space-line", type: "line", source: "open_space", paint: { "line-color": C.openSpace, "line-width": 1 } });
     add({ id: "wetlands-fill", type: "fill", source: "wetlands", paint: { "fill-color": C.wetland, "fill-opacity": T.isAtlas ? 0.4 : 0.5 } });
     add({ id: "wetlands-line", type: "line", source: "wetlands", paint: { "line-color": C.wetland, "line-width": 1, "line-dasharray": [2, 1] } });
-    add({ id: "unpave-fill", type: "fill", source: "parcels", paint: { "fill-color": C.contested, "fill-opacity": 0.75 } });       // step 4: filled, everything else faded
+    add({ id: "unpave-fill", type: "fill", source: "parcels", paint: { "fill-color": C.contested, "fill-opacity": 0.75 } });       // What can change sides: filled, everything else faded
     add({ id: "unpave", type: "line", source: "parcels", filter: ["==", ["get", "unpave_candidate"], 1], paint: { "line-color": C.contested, "line-width": 1.8, "line-dasharray": [2, 1.5] } });
     // protect tool: contested ground ceded to nature to protect a station or facility (filtered to the claimed parcels)
     src("claims", N.claim_parcels);
@@ -354,10 +359,10 @@ function main(W) {
 
   // ------------------------------------------------------------------ apply state
   function paint(m, T) {
-    const s = slr(), wet = s !== "0", on = state.on, focus = focusMode(), n = state.step;
+    const s = slr(), wet = s !== "0", on = state.on, focus = focusMode(), n = state.step, sk = stepKey();
     const vis = (id, show) => m.getLayer(id) && m.setLayoutProperty(id, "visibility", show ? "visible" : "none");
     // story hierarchy: FOCUS in full colour with labels; CONTEXT light and unlabelled; BASE greyed, lightened, its labels hidden
-    const floodOp = n === 3 ? 0.22 : focus ? 0.16 : T.isAtlas ? 0.25 : 0.45;           // step 3: the flood is light context under the network
+    const floodOp = sk === "breaks" ? 0.22 : focus ? 0.16 : T.isAtlas ? 0.25 : 0.45;           // What breaks: the flood is light context under the network
     ["21", "36"].forEach((k) => { vis("flood" + k, on["f" + k]); vis("tide" + k, T.isAtlas && on["f" + k]);
       m.setPaintProperty("flood" + k, "fill-opacity", floodOp); });
     if (m.getLayer("base")) {
@@ -367,7 +372,7 @@ function main(W) {
       m.setPaintProperty("base", "raster-opacity", focus ? 0.5 : 1);
     }
     vis("ref", !n);                                  // Esri reference labels (places, POI) only while exploring
-    vis("hoods", !!n && n !== 3);                 // step 3 names its own top items instead
+    vis("hoods", !!n && sk !== "breaks");          // What breaks names its own top items instead
     m.setPaintProperty("aoi", "line-color", n ? "#9c9a95" : T.isAtlas ? "#111" : "#333");
     m.setPaintProperty("aoi", "line-width", n ? 1 : T.isAtlas ? 1 : 1.4);
     if (m.getSource("story-labels") && m.__storyStep !== n) { m.__storyStep = n; m.getSource("story-labels").setData({ type: "FeatureCollection", features: storyLabels(n) }); }
@@ -379,11 +384,11 @@ function main(W) {
 
     const fill = (on.expo && wet) ? "expo" : on.imperv ? "imperv" : on.owner ? "owner" : on.sig ? "sig" : null;
     vis("parcels", !!fill); vis("parcels-line", !!fill);
-    ["21", "36"].forEach((k) => { vis("flood-over" + k, on["f" + k] && fill === "sig" && !focus); m.setPaintProperty("flood-over" + k, "fill-opacity", n === 2 ? 0.7 : 0.55); });
+    ["21", "36"].forEach((k) => { vis("flood-over" + k, on["f" + k] && fill === "sig" && !focus); m.setPaintProperty("flood-over" + k, "fill-opacity", sk === "water" ? 0.7 : 0.55); });
     if (fill === "expo") { m.setPaintProperty("parcels", "fill-color", stepColor("ff" + s, [0.25, 0.5, 0.75, 0.95], C.expo)); m.setPaintProperty("parcels", "fill-opacity", ["case", [">", ["get", "ff" + s], 0.02], 0.9, 0]); }
     if (fill === "imperv") { m.setPaintProperty("parcels", "fill-color", stepColor("impervious_frac", [0.5, 0.7, 0.85, 0.95], C.imperv)); m.setPaintProperty("parcels", "fill-opacity", 0.88); }
     if (fill === "owner") { m.setPaintProperty("parcels", "fill-color", ["match", ["get", "owner_type"], "public", C.owner.public, "exempt", C.owner.exempt, C.owner.private]); m.setPaintProperty("parcels", "fill-opacity", 0.85); }
-    if (fill === "sig") { m.setPaintProperty("parcels", "fill-color", ["interpolate", ["linear"], ["coalesce", ["get", "sig"], 0.5], ...C.sig.flatMap((c, i) => [i / (C.sig.length - 1), c])]); m.setPaintProperty("parcels", "fill-opacity", n === 2 ? SD.context_opacity : 0.9); }      // step 2: Who leads is context under the flood
+    if (fill === "sig") { m.setPaintProperty("parcels", "fill-color", ["interpolate", ["linear"], ["coalesce", ["get", "sig"], 0.5], ...C.sig.flatMap((c, i) => [i / (C.sig.length - 1), c])]); m.setPaintProperty("parcels", "fill-opacity", sk === "water" ? SD.context_opacity : 0.9); }      // The water returns: Who leads is context under the flood
     if (T.isAtlas) m.setPaintProperty("parcels-base", "fill-opacity", focus ? 0.35 : 1);
 
     vis("svi-fill", on.vuln); vis("tract-fill", on.transit || on.noveh);
@@ -442,6 +447,7 @@ function main(W) {
     const lensSrc = state.lens === "off" || isGrid ? null : state.lens === "sat" ? "sat" : (state.view === "planner" ? "atlas" : "planner");
     if (controlsFor !== state.view) renderControls();
     $("#wrap-grid").classList.toggle("active", isGrid);
+    document.body.classList.toggle("grid-mode", isGrid);        // Grid: no legend card or layer list, only the story and a way back
     if (isGrid) grid.show(state.exp, state.sc);
     Object.keys(maps).forEach((n) => { const w = $("#wrap-" + n); w.classList.toggle("active", n === state.view);
       w.classList.toggle("lens", n === lensSrc); });
@@ -563,17 +569,17 @@ function main(W) {
     if (state.step) {                   // the story: the focus item, then at most two context items (greyed)
       const ctx = (html) => html.replace('class="lg-row"', 'class="lg-row ctx"');
       const tide = line(box(C.flood36), `High tide, +${s} in (${{ 21: "2050s", 36: "2070s" }[s]})`);
-      const n = state.step;
-      if (n === 1) rows.push(line(grad(C.sig), "Nature leads → city leads", sigRule(F) + " Draft weights (data/weights.json)."));
-      if (n === 2) rows.push(tide, ctx(line(grad(C.sig), "Who leads, faded")));
-      if (n === 3) rows.push(
+      const n = stepKey();
+      if (n === "ground") rows.push(line(grad(C.sig), "Nature leads → city leads", sigRule(F) + " Draft weights (data/weights.json)."));
+      if (n === "water") rows.push(tide, ctx(line(grad(C.sig), "Who leads, faded")));
+      if (n === "breaks") rows.push(
         line(dot(C.node, "#fff", 1, 11), "Station or critical facility", weightNote),
         line(dot(C.alert, "#fff", 1, 11), "Flooded, cut off or no dry route", "Filled = under water; ring = station still dry but cut off; diamond = households with no dry route to a fire station."),
         line(ring, `Extra load of ${Math.round(SD.halo_min_load * 100)}% or more`, "A dry fallback that takes on households from a flooded facility; ring area grows with the extra load. Dashed line = route to it."),
         ctx(line(`<span class="sw line" style="border-image:linear-gradient(90deg,${C.lines.blue} 0 50%,${C.lineGrey} 50% 100%) 1"></span>`, "Blue Line; other lines grey")),
         ctx(line(box(C.flood36), `High tide, +${s} in`)));
-      if (n === 3) rows.push(...toolLegend());
-      if (n === 4) rows.push(line(box(C.contested), `Public paved, in +${s} in flood`, `${cap(owners)} land at least ${pm}% paved, touching the flood.`), ctx(tide));
+      if (n === "breaks") rows.push(...toolLegend());
+      if (n === "change") rows.push(line(box(C.contested), `Public paved, in +${s} in flood`, `${cap(owners)} land at least ${pm}% paved, touching the flood.`), ctx(tide));
       $("#legend").innerHTML = rows.join("");
       $("#legend-panel").style.display = ""; return;
     }
@@ -718,6 +724,10 @@ function main(W) {
   function wire() {
     const seg = (id, key) => $(id).addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; leaveStory(); state[key] = b.dataset.v; apply(); });
     seg("#seg-view", "view");
+    $("#back-map").addEventListener("click", () => { leaveStory(); state.view = "planner"; apply(); });
+    // entering the Grid from another view opens Strips at +36 in (capture phase: before the switch above applies)
+    $("#seg-view").addEventListener("click", (e) => { const b = e.target.closest("button");
+      if (b && b.dataset.v === "grid" && state.view !== "grid") { state.exp = "C"; state.sc = "36"; followSwitch(); } }, true);
     // two on/off toggles; turning one on turns the other off, both off = no x-ray
     $("#seg-lens").addEventListener("change", (e) => { leaveStory(); state.lens = e.target.checked ? e.target.dataset.lens : "off"; apply(); });
     $("#panel-body").addEventListener("change", (e) => {

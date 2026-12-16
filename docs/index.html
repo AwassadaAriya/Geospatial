@@ -12,7 +12,7 @@
 <script>
   // one version string for every local file, so a reload never mixes a new page with cached scripts or styles.
   // written by map/stamp_version.py (a hash of docs/*.js, *.css, *.json); app.js uses it for weights.json too
-  window.V = "4e52f332";
+  window.V = "ddec5333";
   window.asset = (path) => path + "?v=" + window.V;
   document.write('<link href="' + asset("style.css") + '" rel="stylesheet">');
 </script>
@@ -31,7 +31,11 @@
   </div>
   <div class="mapwrap" id="wrap-sat"><div id="map-sat" class="map"></div></div>
   <!-- Grid view: no tiles, no coastline; three experiments drawn by docs/grid.js -->
-  <div class="mapwrap" id="wrap-grid"><canvas></canvas><div class="grid-notes"></div><div class="grid-ui"></div><div class="grid-tip" hidden></div></div>
+  <div class="mapwrap" id="wrap-grid"><canvas></canvas>
+    <div class="grid-head"><div class="grid-ui"></div><p class="grid-headline"></p>
+      <div class="grid-chips"><span class="chips"></span><button type="button" class="how-link" aria-expanded="false" aria-controls="grid-how">How to read</button></div>
+      <div class="grid-how" id="grid-how" hidden><canvas class="key-canvas"></canvas></div></div>
+    <div class="grid-notes"></div><div class="grid-tip" hidden></div></div>
   <div id="lens-ring"></div>
 </div>
 
@@ -49,6 +53,7 @@
     </div>
     <h2 id="step-title"></h2>
     <p id="step-text"></p>
+    <button type="button" class="back-map" id="back-map">← Back to map</button>
   </section>
   <!-- everything else, for free exploration -->
   <details class="acc" id="drawer">

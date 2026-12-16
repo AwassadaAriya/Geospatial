@@ -12,7 +12,7 @@
 <script>
   // one version string for every local file, so a reload never mixes a new page with cached scripts or styles.
   // written by map/stamp_version.py (a hash of docs/*.js, *.css, *.json); app.js uses it for weights.json too
-  window.V = "3b9e8ad4";
+  window.V = "6eee32cb";
   window.asset = (path) => path + "?v=" + window.V;
   document.write('<link href="' + asset("style.css") + '" rel="stylesheet">');
 </script>
@@ -37,6 +37,9 @@
       <div class="grid-how" id="grid-how" hidden><canvas class="key-canvas"></canvas></div></div>
     <div class="grid-notes"></div><div class="grid-tip" hidden></div></div>
   <div id="lens-ring"></div>
+  <!-- What we'd build: one card per site (docs/data/sites.js, map/sites.py); a card flies to its site -->
+  <div id="site-cards" hidden></div>
+  <div id="site-detail" hidden></div>
 </div>
 
 <aside id="panel" class="card" aria-label="Ceding Ground">
@@ -53,6 +56,8 @@
     </div>
     <h2 id="step-title"></h2>
     <p id="step-text"></p>
+    <p id="step-closing" hidden></p>
+    <button type="button" class="explore" id="explore" hidden>Explore freely</button>
     <button type="button" class="back-map" id="back-map">← Back to map</button>
   </section>
   <!-- everything else, for free exploration -->
@@ -83,7 +88,7 @@
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
   // local scripts in order, each with the version string
-  ["data/stats.js", "data/parcels.js", "data/flood21.js", "data/flood36.js", "data/water.js", "data/aoi.js", "data/stores.js", "data/streets.js", "data/tracts.js", "data/svi.js", "data/blueline.js", "data/stations.js", "data/assets.js", "data/power_subs.js", "data/network.js", "data/wetlands.js", "data/open_space.js", "data/hexes.js", "data/land.js", "data/shore.js", "data/ink.js", "data/grid.js", "overprint.js", "grid.js", "network_tool.js", "app.js"]
+  ["data/stats.js", "data/parcels.js", "data/flood21.js", "data/flood36.js", "data/water.js", "data/aoi.js", "data/stores.js", "data/streets.js", "data/tracts.js", "data/svi.js", "data/blueline.js", "data/stations.js", "data/assets.js", "data/power_subs.js", "data/network.js", "data/wetlands.js", "data/open_space.js", "data/hexes.js", "data/land.js", "data/shore.js", "data/ink.js", "data/grid.js", "data/sites.js", "overprint.js", "grid.js", "network_tool.js", "app.js"]
     .forEach((f) => document.write('<script src="' + asset(f) + '"><\/script>'));
 </script>
 </body>

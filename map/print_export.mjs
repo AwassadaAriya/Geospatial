@@ -19,12 +19,13 @@ const JOBS = [
   { file: "grid_pixel_field_today.png", qs: "?view=grid&exp=A&sc=0", w: 1500, h: 938, dpr: 4 },
   { file: "grid_pixel_field_36in.png", qs: "?view=grid&exp=A&sc=36", w: 1500, h: 938, dpr: 4 },
   { file: "grid_strips_36in.png", qs: "?view=grid&exp=C&sc=36", w: 1500, h: 938, dpr: 4 },
-  ...[1, 2, 3, 4].map((n) => ({ file: `story_step${n}_basemap.png`, qs: `?step=${n}`, w: 3000, h: 1875, dpr: 2 })),
 ];
+// every story step, by key: the page lists its steps (window.CedingGround.steps, docs/app.js STEPS), so new steps are exported too
+const storyJob = (key, i) => ({ file: `story_${String(i + 1).padStart(2, "0")}_${key}.png`, qs: `?step=${i + 1}`, w: 3000, h: 1875, dpr: 2 });
 
 // print styling: white page, no panels or controls, legend small in the corner
 const PRINT_CSS = `
-  #panel, .grid-ui, .grid-tip, #summary, .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right, .info, .more { display: none !important; }
+  #panel, .grid-ui, .grid-tip, #summary, #site-cards, #site-detail, .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right, .info, .more { display: none !important; }
   html, body, #wrap-grid { background: #fff !important; }
   .anno { text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 2px #fff !important; }
   #legend-panel { box-shadow: none !important; border-color: #e4e2dd !important; width: auto !important; max-width: 300px; }
@@ -57,6 +58,11 @@ try {
   await send("Runtime.enable"); await send("Page.enable"); await send("Network.enable"); await send("Network.setCacheDisabled", { cacheDisabled: true });
   await send("Page.addScriptToEvaluateOnNewDocument", { source: WHITE_GRID });
   mkdirSync(OUT, { recursive: true });
+  await send("Page.navigate", { url: "http://localhost:8000/?step=1" });
+  let keys = null;
+  for (let i = 0; i < 120 && !keys; i++) { await sleep(500); try { keys = await ev("window.CedingGround && window.CedingGround.steps"); } catch {} }
+  if (!keys) throw new Error("the page did not list its story steps (window.CedingGround.steps)");
+  JOBS.push(...keys.map(storyJob));
   for (const j of JOBS) {
     await send("Emulation.setDeviceMetricsOverride", { width: j.w, height: j.h, deviceScaleFactor: j.dpr, mobile: false });
     await send("Page.navigate", { url: "http://localhost:8000/" + j.qs });

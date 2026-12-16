@@ -16,6 +16,10 @@ fetch(window.asset ? window.asset("data/weights.json") : "data/weights.json", { 
 
 function main(W) {
   const D = window.EB, S = D.stats;
+  // display names only (the data keeps its spelling): "Engine CO. 9, 2" -> "Engine 9"; a trailing ", N" or "*" goes; ALL-CAPS words get
+  // title case. map/sites.py clean_name() is the same rule.
+  const cleanName = (n) => n == null ? n : String(n).trim().replace(/\*+$/, "").trim().replace(/,\s*\d+$/, "")
+    .replace(/\b(Engine|Ladder|Rescue|Tower)\s+CO\.?\s+/gi, "$1 ").split(/\s+/).map((w) => w.length > 3 && w === w.toUpperCase() && /[A-Z]/.test(w) ? w[0] + w.slice(1).toLowerCase() : w).join(" ");
   const $ = (s) => document.querySelector(s);
 
   // ------------------------------------------------------------------ palette
@@ -39,6 +43,7 @@ function main(W) {
     wetland: "#178a86", openSpace: "#5e9f4f",                                // natural: living ground
     canopy: ["#3e5871", "#9aaebf", "#eef0ea", "#9fcd96", "#2b7a3d"],     // canopy change: loss (slate) to gain (green)
     heat: ["#e3efec", "#acd2cb", "#68a5a4", "#2f6f80", "#173d57"],       // heat index: light = cooler, dark = hotter (kept in the cool family)
+    site: { green: "#2a7350", tint: "rgba(42,115,80,.16)", grey: "#e2e1dd", orange: "#ff6a00", ink: "#1b1b1b" },     // What we'd build: the Grid palette
     lines: { red: "#da291c", orange: "#ed8b00", blue: "#003da5", green: "#00843d", silver: "#7c878e", other: "#5b6770" },     // MBTA line colours
   };
   const SLR_LABEL = { 0: "today", 21: "at +21 in, 2050s", 36: "at +36 in, 2070s" };
@@ -91,20 +96,21 @@ function main(W) {
     prot: q.get("prot") ? q.get("prot").split("|").filter(Boolean) : [] };      // protect tool: "s:<station id>" / "f:<facility>", joined by |
   // ?step=N restores a story step; a bare address starts the story; any other link (view, on, sc) is free exploration
   const askedStep = Number(q.get("step"));
-  const N_STEPS = 5;                     // length of STEPS below
+  const N_STEPS = 7;                     // length of STEPS below
   const START_STEP = askedStep >= 1 && askedStep <= N_STEPS ? askedStep : (location.search.replace("?", "") === "" ? 1 : null);
   // ------------------------------------------------------------------ protect tool (docs/network_tool.js): choose what to protect, see what it costs and saves
   const TOOL = window.NetworkTool.create(D.network, W);
-  const toolOn = () => state.sc !== "0" && (state.on.blueline || state.on.assets) && (state.view === "planner" || state.view === "atlas");
+  const toolOn = () => state.sc !== "0" && (state.on.blueline || state.on.assets) && (state.view === "planner" || state.view === "atlas")
+    && (!state.step || STEPS[state.step - 1].key === "choose");          // What breaks is read-only; Choose is where the reader protects
   let R = null, toolNote = "";               // live result for the current scenario and protections
   function recompute() {
     state.prot = [...new Set(state.prot)].filter((k) => TOOL.protectable(state.sc, k)).slice(0, TOOL.budget);      // only what floods in this scenario
-    R = state.sc === "0" ? null : TOOL.compute(state.sc, state.prot);
+    R = state.sc === "0" ? null : TOOL.compute(state.sc, toolOn() ? state.prot : []);      // outside the tool: the network as it breaks
     if (state.prot.length < TOOL.budget) toolNote = "";
   }
   const protName = (k) => { const id = k.slice(2);
     const f = k[0] === "s" ? D.stations.features.find((x) => x.properties.id === id) : D.assets.features.find((x) => x.properties.net === id);
-    return f ? f.properties.name : id; };
+    return cleanName(f ? f.properties.name : id); };
   function writeURL() {                  // keep the address bar in step so any state can be shared or reloaded
     const prot = state.prot.length ? "&prot=" + state.prot.map(encodeURIComponent).join("|") : "";
     if (state.step) { history.replaceState(null, "", "?step=" + state.step + prot + location.hash); return; }
@@ -168,7 +174,12 @@ function main(W) {
 
   // ------------------------------------------------------------------ guided story: four steps, each sets view, layers, scenario and camera
   // Titles and sentence templates are ours; every number in them comes from the data (stats.js meta.story, network.js summary).
-  const CAMS = { all: BOUNDS, core: [[-71.075, 42.345], [-70.985, 42.395]] };      // whole study area; East Boston with downtown
+  const SITES = D.sites, SITE_F = SITES.sites.features;            // map/sites.py: where our interventions go
+  const siteBounds = (() => { const b = [180, 90, -180, -90];
+    SITE_F.forEach((f) => JSON.stringify(f.geometry.coordinates).replace(/-?\d+\.\d+,-?\d+\.\d+/g, (m) => { const [x, y] = m.split(",").map(Number);
+      b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); return m; }));
+    return [[b[0], b[1]], [b[2], b[3]]]; })();
+  const CAMS = { all: BOUNDS, core: [[-71.075, 42.345], [-70.985, 42.395]], sites: siteBounds };      // whole study area; East Boston with downtown; the five sites
   const PAD = () => (wide() ? { top: 30, bottom: 30, left: 290, right: 370 } : 20);
   const STORY = (S.meta && S.meta.story) || {};
   const pct = (x) => Math.round(x * 100) + "%";
@@ -185,20 +196,27 @@ function main(W) {
         return `${x.best_reopen} floods and ${x.cut_off_on_best_line} dry ${x.best_reopen_line} Line stations are cut off; reopening ${x.best_reopen} alone saves ${fmt(x.best_reopen_trips)} of ${fmt(x.trips_lost)} lost trips.`; } },
     { key: "change", title: "What can change sides", sc: "36", on: ["f36", "unpave"], cam: "all", focus: true,
       text: () => `${fmt(STORY.public_paved_in_flood_36)} public paved parcels meet the +36 in flood, ${Math.round(STORY.public_paved_flooded_ha_36)} hectares under water the city could give back.` },
+    { key: "choose", title: "Choose", sc: "36", on: ["f36", "blueline", "assets"], cam: "core",
+      text: () => `Click a flooded station or facility to protect it. You have ${TOOL.budget}.` },
+    { key: "build", title: "What we'd build", sc: "36", on: ["f36"], cam: "sites", focus: true,
+      text: () => { const ha = SITE_F.reduce((a, f) => a + f.properties.ha, 0), n = (k) => SITE_F.filter((f) => f.properties.intervention === k).length;
+        return `The ${SITE_F.length} largest clusters of flooded public paved land, ${Math.round(ha)} ha of whole parcels: ${n("living_edge")} Living Edge, ${n("unpave_absorb")} Unpave and Absorb, ${n("productive_waterfront")} Productive Waterfront.`; },
+      closing: "The water still comes; each site gives it ground so the city can keep what it needs." },
   ];
+  window.CedingGround = { steps: STEPS.map((s) => s.key) };        // map/print_export.mjs exports each step by key
   // What breaks names only its top items (rules and counts in weights.json story_display); the rest are named on hover
   const SD = W.story_display;
   function storyLabels(n) {
-    const st = n && STEPS[n - 1]; if (!st || st.key !== "breaks") return [];
+    const st = n && STEPS[n - 1]; if (!st || (st.key !== "breaks" && st.key !== "choose")) return [];
     const s = st.sc, x = D.network.summary[s], out = [], by = (k) => (a, b) => (b.properties[k] || 0) - (a.properties[k] || 0);
-    const put = (f, text) => out.push({ type: "Feature", geometry: f.geometry, properties: { text } });
+    const put = (f, text) => out.push({ type: "Feature", geometry: f.geometry, properties: { text: cleanName(text) } });
     const sts = D.stations.features;
     sts.filter((f) => f.properties.name === x.best_reopen).slice(0, 1).forEach((f) => put(f, f.properties.name));
     sts.filter((f) => f.properties["status_" + s] === "cut off").sort(by("trips_lost_" + s)).slice(0, SD.cut_off_stations).forEach((f) => put(f, f.properties.name));
     D.assets.features.filter((f) => f.properties["flooded_" + s] && f.properties.asset_type === SD.facility_type && f.properties["nodry_" + s] > 0)
       .sort(by("nodry_" + s)).slice(0, SD.flooded_facilities).forEach((f) => put(f, f.properties.name));
     D.network.halos.features.filter((f) => f.properties.scenario === s && f.properties.load_increase >= SD.halo_min_load)
-      .sort(by("load_increase")).slice(0, SD.halos_labelled).forEach((f) => put(f, `${f.properties.to}, +${Math.round(f.properties.load_increase * 100)}% load`));
+      .sort(by("load_increase")).slice(0, SD.halos_labelled).forEach((f) => put(f, `${cleanName(f.properties.to)}, +${Math.round(f.properties.load_increase * 100)}% load`));
     return out;
   }
   let lastStep = START_STEP || 1;
@@ -207,8 +225,11 @@ function main(W) {
     state.step = lastStep = n; state.view = st.view || "planner"; state.lens = "off"; state.sc = st.sc;
     if (st.exp) state.exp = st.exp;          // the Grid's colour chips are always shown; its annotated example stays as the visitor left it
     LIVE.concat(TRACT_KEYS).forEach((k) => { state.on[k] = st.on.includes(k); });
+    siteSel = null;
     apply();
-    if (st.cam) maps[state.view].fitBounds(CAMS[st.cam], { padding: PAD(), duration: animate ? 1400 : 0 });
+    if (st.cam && maps[state.view].getPitch()) maps[state.view].jumpTo({ pitch: 0, bearing: 0 });        // a site close-up leaves the map tilted
+    if (st.cam) maps[state.view].fitBounds(CAMS[st.cam], { padding: st.key === "build" ? Object.assign({}, PAD(), { bottom: wide() ? 130 : 20 }) : PAD(),
+      duration: animate ? 1400 : 0, bearing: 0 });
   }
   const stepKey = () => state.step && STEPS[state.step - 1].key;
   const leaveStory = () => { state.step = null; };       // any hand change to layers, view or x-ray: free exploration from here
@@ -217,6 +238,8 @@ function main(W) {
     const n = state.step, st = n && STEPS[n - 1];
     $("#step-title").textContent = st ? st.title : "Your own view";
     $("#step-text").textContent = st ? st.text() : "Back and Next return to the guided story.";
+    $("#step-closing").hidden = !(st && st.closing); $("#step-closing").textContent = (st && st.closing) || "";
+    $("#explore").hidden = !(n && n === STEPS.length);
     $("#step-dots").innerHTML = STEPS.map((s, i) => `<li><button type="button" data-step="${i + 1}" class="${n === i + 1 ? "on" : ""}" title="${esc(s.title)}" aria-label="Step ${i + 1}: ${esc(s.title)}"${n === i + 1 ? ' aria-current="step"' : ""}>${i + 1}</button></li>`).join("");
     $("#step-back").disabled = !!n && n <= 1;
     $("#step-next").disabled = !!n && n >= STEPS.length;
@@ -266,6 +289,7 @@ function main(W) {
       add({ id: "parcels-base", type: "fill", source: "parcels", paint: { "fill-color": C.parcelPale } });
     }
     add({ id: "parcels", type: "fill", source: "parcels", paint: { "fill-color": "#ccc" } });
+    add({ id: "build-ground", type: "fill", source: "parcels", paint: { "fill-color": "#e2e1dd", "fill-opacity": 0.85 } });     // What we'd build: other ground, light grey
     if (!T.isAtlas) add({ id: "parcels-line", type: "line", source: "parcels", paint: { "line-color": "#fff", "line-width": ["interpolate", ["linear"], ["zoom"], 13, 0.15, 16, 0.8] } });
     // flood drawn over the Who leads field, so the water reads on top of the parcels it reaches
     ["36", "21"].forEach((k) => add({ id: "flood-over" + k, type: "fill", source: "flood" + k, paint: { "fill-color": C["flood" + k], "fill-opacity": 0.55 } }));
@@ -283,6 +307,21 @@ function main(W) {
     src("claims", N.claim_parcels);
     add({ id: "claims-fill", type: "fill", source: "claims", filter: false, paint: { "fill-color": C.contested, "fill-opacity": 0.8 } });
     add({ id: "claims-line", type: "line", source: "claims", filter: false, paint: { "line-color": "#b34700", "line-width": 1.2 } });
+    // What we'd build (map/sites.py): other ground light grey; Living Edge = green hatch, Unpave and Absorb = green dots,
+    // Productive Waterfront = orange outline and a dashed walkway from the node it serves
+    src("sites", SITES.sites); src("walkways", SITES.walkways); src("site-points", sitePoints());
+    pattern(m, "site-hatch", (g, n) => { g.strokeStyle = C.site.green; g.lineWidth = 2.4; g.beginPath();
+      for (let k = -n; k < 2 * n; k += 9) { g.moveTo(k, n); g.lineTo(k + n, 0); } g.stroke(); }, 18);
+    pattern(m, "site-dots", (g, n) => { g.fillStyle = C.site.green; [[n / 4, n / 4], [3 * n / 4, 3 * n / 4]].forEach(([x, y]) => { g.beginPath(); g.arc(x, y, 2.6, 0, 2 * Math.PI); g.fill(); }); }, 16);
+    const isK = (k) => ["==", ["get", "intervention"], k];
+    add({ id: "sites-tint", type: "fill", source: "sites", filter: ["!", isK("productive_waterfront")], paint: { "fill-color": C.site.tint } });
+    add({ id: "sites-hatch", type: "fill", source: "sites", filter: isK("living_edge"), paint: { "fill-pattern": "site-hatch" } });
+    add({ id: "sites-dots", type: "fill", source: "sites", filter: isK("unpave_absorb"), paint: { "fill-pattern": "site-dots" } });
+    add({ id: "sites-pw", type: "fill", source: "sites", filter: isK("productive_waterfront"), paint: { "fill-color": C.site.orange, "fill-opacity": 0.12 } });
+    add({ id: "sites-line", type: "line", source: "sites", paint: { "line-color": ["case", isK("productive_waterfront"), C.site.orange, C.site.green],
+      "line-width": ["case", isK("productive_waterfront"), 2.2, 1.2] } });
+    add({ id: "walkways", type: "line", source: "walkways", layout: { "line-cap": "round" }, paint: { "line-color": C.site.orange, "line-width": 2.6, "line-dasharray": [1.6, 1.4] } });
+    add({ id: "site-sel", type: "line", source: "sites", filter: ["==", ["get", "rank"], -1], paint: { "line-color": C.site.ink, "line-width": 2.4 } });
     add({ id: "aoi", type: "line", source: "aoi", paint: T.isAtlas ? { "line-color": "#111", "line-width": 1, "line-dasharray": [0.6, 2.4] } : { "line-color": "#333", "line-width": 1.4, "line-dasharray": [4, 3] } });
     // transit: track between network stations; a link is unusable when either end is flooded or cut off
     const lw = T.isAtlas ? zoomW(1, 2.2, 7) : zoomW(1, 1.6, 5);
@@ -315,10 +354,16 @@ function main(W) {
     add({ id: "hoods", type: "symbol", source: "hood-points", layout: { "text-field": ["upcase", ["get", "name"]], "text-font": ["Open Sans Semibold"], "text-size": 10, "text-letter-spacing": 0.12, "text-max-width": 7, "text-padding": 6 },
       paint: { "text-color": "#8a8883", "text-halo-color": "rgba(255,255,255,.85)", "text-halo-width": 1.4 } });
     src("story-labels", { type: "FeatureCollection", features: [] });
-    add({ id: "story-label", type: "symbol", source: "story-labels", layout: Object.assign({ "text-field": ["get", "text"], "text-variable-anchor": ["top", "bottom", "right", "left"], "text-radial-offset": 1.1,
-      "text-justify": "auto", "text-padding": 4, "text-max-width": 10 }, label(12.5)), paint: { "text-color": C.node, "text-halo-color": "#fff", "text-halo-width": 2 } });
+    add({ id: "story-label", type: "symbol", source: "story-labels", layout: Object.assign({ "text-field": ["get", "text"],
+      "text-variable-anchor": ["left", "right", "top", "bottom", "top-left", "bottom-left", "top-right", "bottom-right"], "text-radial-offset": 1.2,
+      "text-justify": "auto", "text-padding": 6, "text-max-width": 12 }, label(12.5)), paint: { "text-color": C.node, "text-halo-color": "#fff", "text-halo-width": 2 } });
+    add({ id: "site-badge", type: "circle", source: "site-points", paint: { "circle-radius": 10, "circle-color": "#fff", "circle-stroke-color": C.site.ink, "circle-stroke-width": 1.4 } });
+    add({ id: "site-num", type: "symbol", source: "site-points", layout: Object.assign({ "text-field": ["to-string", ["get", "rank"]], "text-allow-overlap": true, "text-ignore-placement": true }, label(11.5)),
+      paint: { "text-color": C.site.ink } });
     wireTips(m, pickFeature(m));
   }
+  const sitePoints = () => ({ type: "FeatureCollection", features: SITE_F.map((f) => ({ type: "Feature", properties: { rank: f.properties.rank },
+    geometry: { type: "Point", coordinates: [f.properties.lng, f.properties.lat] } })) });
   // label point for each neighbourhood: area centroid of its largest outer ring
   function hoodPoints() {
     const ring = (r) => { let a = 0, x = 0, y = 0;
@@ -362,7 +407,7 @@ function main(W) {
     const s = slr(), wet = s !== "0", on = state.on, focus = focusMode(), n = state.step, sk = stepKey();
     const vis = (id, show) => m.getLayer(id) && m.setLayoutProperty(id, "visibility", show ? "visible" : "none");
     // story hierarchy: FOCUS in full colour with labels; CONTEXT light and unlabelled; BASE greyed, lightened, its labels hidden
-    const floodOp = sk === "breaks" ? 0.22 : focus ? 0.16 : T.isAtlas ? 0.25 : 0.45;           // What breaks: the flood is light context under the network
+    const floodOp = sk === "breaks" || sk === "choose" ? 0.22 : sk === "build" ? 0.35 : focus ? 0.16 : T.isAtlas ? 0.25 : 0.45;           // What breaks: the flood is light context under the network
     ["21", "36"].forEach((k) => { vis("flood" + k, on["f" + k]); vis("tide" + k, T.isAtlas && on["f" + k]);
       m.setPaintProperty("flood" + k, "fill-opacity", floodOp); });
     if (m.getLayer("base")) {
@@ -372,7 +417,10 @@ function main(W) {
       m.setPaintProperty("base", "raster-opacity", focus ? 0.5 : 1);
     }
     vis("ref", !n);                                  // Esri reference labels (places, POI) only while exploring
-    vis("hoods", !!n && sk !== "breaks");          // What breaks names its own top items instead
+    vis("hoods", !!n && sk !== "breaks" && sk !== "choose");          // What breaks and Choose name their own top items instead
+    const build = sk === "build" && !T.isAtlas;
+    ["build-ground", "sites-tint", "sites-hatch", "sites-dots", "sites-pw", "sites-line", "walkways", "site-sel", "site-badge", "site-num"].forEach((id) => vis(id, build));
+    m.setFilter("site-sel", ["==", ["get", "rank"], siteSel || -1]);
     m.setPaintProperty("aoi", "line-color", n ? "#9c9a95" : T.isAtlas ? "#111" : "#333");
     m.setPaintProperty("aoi", "line-width", n ? 1 : T.isAtlas ? 1 : 1.4);
     if (m.getSource("story-labels") && m.__storyStep !== n) { m.__storyStep = n; m.getSource("story-labels").setData({ type: "FeatureCollection", features: storyLabels(n) }); }
@@ -384,7 +432,7 @@ function main(W) {
 
     const fill = (on.expo && wet) ? "expo" : on.imperv ? "imperv" : on.owner ? "owner" : on.sig ? "sig" : null;
     vis("parcels", !!fill); vis("parcels-line", !!fill);
-    ["21", "36"].forEach((k) => { vis("flood-over" + k, on["f" + k] && fill === "sig" && !focus); m.setPaintProperty("flood-over" + k, "fill-opacity", sk === "water" ? 0.7 : 0.55); });
+    ["21", "36"].forEach((k) => { vis("flood-over" + k, (on["f" + k] && fill === "sig" && !focus) || (sk === "build" && k === "36" && !T.isAtlas)); m.setPaintProperty("flood-over" + k, "fill-opacity", sk === "water" ? 0.7 : sk === "build" ? 0.45 : 0.55); });
     if (fill === "expo") { m.setPaintProperty("parcels", "fill-color", stepColor("ff" + s, [0.25, 0.5, 0.75, 0.95], C.expo)); m.setPaintProperty("parcels", "fill-opacity", ["case", [">", ["get", "ff" + s], 0.02], 0.9, 0]); }
     if (fill === "imperv") { m.setPaintProperty("parcels", "fill-color", stepColor("impervious_frac", [0.5, 0.7, 0.85, 0.95], C.imperv)); m.setPaintProperty("parcels", "fill-opacity", 0.88); }
     if (fill === "owner") { m.setPaintProperty("parcels", "fill-color", ["match", ["get", "owner_type"], "public", C.owner.public, "exempt", C.owner.exempt, C.owner.private]); m.setPaintProperty("parcels", "fill-opacity", 0.85); }
@@ -464,6 +512,8 @@ function main(W) {
     document.querySelectorAll("#panel input[type=radio][data-group]").forEach((i) => { i.checked = !!state.on[i.value]; });
     renderStory();
     renderLegend();
+    renderSites();
+    if (stepKey() !== "build" && planner.getPitch() && !planner.isMoving()) planner.easeTo({ pitch: 0, bearing: 0, duration: 500 });
     writeURL();
   }
 
@@ -503,19 +553,47 @@ function main(W) {
       (x.best_reopen ? `<div class="sum-row">Reopening <b>${esc(x.best_reopen)}</b> alone would save the most: ${fmt(x.best_reopen_trips)} trips</div>` : `<div class="sum-row muted">No station floods, so none to reopen.</div>`));
   }
   // the protect tool's scoreboard: every number from docs/network_tool.js (the network.py model and data)
+  let detailsOpen = false;
   const GROUP_TO = { fire: "a fire station", school_shelter: "a school or shelter", hospital: "a hospital", police: "a police station" };
   function scoreboard() {
     const used = R.protected.length, B = TOOL.budget, groups = Object.keys(R.nodryBase).filter((g) => R.nodryBase[g] > 0);
-    const hint = toolNote || `Click a flooded station or facility to protect it. You have ${B}.`;
+    // the Choose step says how in its own text; elsewhere (free exploration) the hint stays here
+    const hint = toolNote || (stepKey() === "choose" ? "" : `Click a flooded station or facility to protect it. You have ${B}.`);
     const nodry = groups.map((g, i) => `<b>${fmt(R.nodry[g])}</b> ${i ? "" : "households with no dry route "}to ${GROUP_TO[g] || g}`).join(" · ");
-    return `<div class="tool-hint small">${esc(hint)}</div>` +
+    return (hint ? `<div class="tool-hint small">${esc(hint)}</div>` : "") +
+      `<div class="score"><div><b>${used} / ${B}</b><span>protections used</span></div><div><b>${fmt(R.tripsSaved)}</b><span>modelled trips saved</span></div>` +
+      `<div><b>${fmt(R.reconnected)}</b><span>households reconnected</span></div><div class="ceded"><b>${R.haCeded.toFixed(1)} ha</b><span>ceded to nature</span></div></div>` +
+      `<details class="score-more"${detailsOpen ? " open" : ""}><summary>Details</summary>` +
       `<div class="sum-row"><b>${fmt(R.flooded)}</b> stations flooded · <b>${fmt(R.cutOff)}</b> cut off</div>` +
       `<div class="sum-row"><b>${fmt(R.tripsLost)}</b> modelled weekday trips lost (${Math.round(R.tripsLost / R.allTrips * 100)}%)</div>` +
       (nodry ? `<div class="sum-row">${nodry}</div>` : "") +
-      `<div class="score"><div><b>${used} / ${B}</b><span>protections used</span></div><div><b>${fmt(R.tripsSaved)}</b><span>modelled trips saved</span></div>` +
-      `<div><b>${fmt(R.reconnected)}</b><span>households reconnected</span></div><div class="ceded"><b>${R.haCeded.toFixed(1)} ha</b><span>ceded to nature</span></div></div>` +
-      (used ? `<ul class="prot-list">${R.protected.map((k) => `<li>${esc(protName(k))}: ${R.byKey[k].parcels} public paved parcel${R.byKey[k].parcels === 1 ? "" : "s"}, ${R.byKey[k].ha.toFixed(1)} ha</li>`).join("")}</ul>` : "") +
-      `<button type="button" class="reset" id="tool-reset"${used ? "" : " disabled"}>Reset</button>`;
+      (used ? `<ul class="prot-list">${R.protected.map((k) => `<li>${esc(protName(k))}: ${R.byKey[k].parcels} public paved parcel${R.byKey[k].parcels === 1 ? "" : "s"}, ${R.byKey[k].ha.toFixed(1)} ha ceded</li>`).join("")}</ul>` : "") +
+      `</details><button type="button" class="reset" id="tool-reset"${used ? "" : " disabled"}>Reset</button>`;
+  }
+  // ------------------------------------------------------------------ What we'd build: five site cards; a card flies to its site
+  let siteSel = null;
+  const IMG = SITES.meta.images;
+  function renderSites() {
+    const on = stepKey() === "build" && state.view === "planner";
+    $("#site-cards").hidden = !on; $("#site-detail").hidden = !on || !siteSel;
+    if (!on) return;
+    $("#site-cards").innerHTML = SITE_F.map((f) => { const p = f.properties;
+      return `<button type="button" class="site-card ${p.intervention}${siteSel === p.rank ? " on" : ""}" data-rank="${p.rank}"><span class="num">${p.rank}</span>` +
+        `<span class="nm">${esc(p.name)}</span><span class="iv">${esc(p.intervention_name)} · ${p.ha.toFixed(1)} ha</span></button>`; }).join("");
+    const f = siteSel && SITE_F.find((x) => x.properties.rank === siteSel); if (!f) return;
+    const p = f.properties, sv = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${p.lat},${p.lng}`;
+    $("#site-detail").innerHTML = `<div class="sd-kicker">Site ${p.rank} · ${esc(p.intervention_name)}</div><h3>${esc(p.name)}</h3>` +
+      (IMG[p.intervention] ? `<img src="${asset(IMG[p.intervention])}" alt="${esc(p.intervention_name)}, our render">` : `<div class="render-ph">render</div>`) +
+      `<div class="sd-row"><b>${p.ha.toFixed(1)} ha</b> of whole parcels · ${p.parcels} public paved parcel${p.parcels === 1 ? "" : "s"}</div>` +
+      `<div class="sd-row">Helps keep <b>${esc(p.node)}</b> open</div>` +
+      `<div class="sd-row sd-short">${esc(p.shortfall)}</div>` +
+      `<a class="sd-sv" href="${sv}" target="_blank" rel="noopener">Open in Street View ↗</a>`;
+  }
+  function goSite(rank) {
+    const f = SITE_F.find((x) => x.properties.rank === rank); if (!f) return;
+    siteSel = rank; apply();
+    planner.flyTo({ center: [f.properties.lng, f.properties.lat], zoom: 16.2, pitch: 50, bearing: -20, duration: 1600,
+      padding: wide() ? { top: 30, bottom: 130, left: 320, right: 370 } : 20 });
   }
   // the "Who leads" rule in words, built from weights.json so it always matches what map/significance.py did
   function sigRule(F) {
@@ -578,7 +656,17 @@ function main(W) {
         line(ring, `Extra load of ${Math.round(SD.halo_min_load * 100)}% or more`, "A dry fallback that takes on households from a flooded facility; ring area grows with the extra load. Dashed line = route to it."),
         ctx(line(`<span class="sw line" style="border-image:linear-gradient(90deg,${C.lines.blue} 0 50%,${C.lineGrey} 50% 100%) 1"></span>`, "Blue Line; other lines grey")),
         ctx(line(box(C.flood36), `High tide, +${s} in`)));
-      if (n === "breaks") rows.push(...toolLegend());
+      if (n === "choose") rows.push(
+        line(dot(C.node, "#fff", 1, 11), "Station or critical facility", weightNote),
+        line(dot(C.alert, "#fff", 1, 11), "Flooded: click to protect", "Filled = under water; ring = station still dry but cut off; diamond = households with no dry route to a fire station."),
+        ctx(line(box(C.flood36), `High tide, +${s} in`)), ...toolLegend());
+      if (n === "build") {
+        const IN = SITES.meta.names, WHAT = SITES.meta.what;
+        rows.push(line(`<span class="sw site-hatch"></span>`, IN.living_edge, WHAT.living_edge),
+          line(`<span class="sw site-dots"></span>`, IN.unpave_absorb, WHAT.unpave_absorb),
+          line(`<span class="sw site-pw"></span>`, IN.productive_waterfront, WHAT.productive_waterfront + " Dashed line: the walkway to the station or facility it serves."),
+          ctx(line(box(C.flood36), `High tide, +${s} in`)), ctx(line(box("#e2e1dd"), "Other ground")));
+      }
       if (n === "change") rows.push(line(box(C.contested), `Public paved, in +${s} in flood`, `${cap(owners)} land at least ${pm}% paved, touching the flood.`), ctx(tide));
       $("#legend").innerHTML = rows.join("");
       $("#legend-panel").style.display = ""; return;
@@ -664,15 +752,15 @@ function main(W) {
     if (id === "power-subs") return tipHTML(`${esc(p.name)} substation`,
       wet && p["share_" + s] >= W.flood_status.under_water_min_share ? warn(`Under water at ${tideShort(s)}`) : "Dry",
       p.serves_parcels != null ? `Nearest for ${fmt(p.serves_parcels)} study parcels (assumed)` : "");
-    if (id === "fallbacks") return tipHTML(`${esc(p.facility)} → ${esc(p.fallback)}`, `Nearest dry fallback at ${tideShort(s)}`, `+${fmt(p.added_m_median)} m by street`);
-    if (id === "halos") return tipHTML(esc(p.to), `Takes on households from ${esc(p.absorbs_from)}`, `+${Math.round(p.load_increase * 100)}% load`);
+    if (id === "fallbacks") return tipHTML(`${esc(cleanName(p.facility))} → ${esc(cleanName(p.fallback))}`, `Nearest dry fallback at ${tideShort(s)}`, `+${fmt(p.added_m_median)} m by street`);
+    if (id === "halos") return tipHTML(esc(cleanName(p.to)), `Takes on households from ${esc(String(p.absorbs_from).split("; ").map(cleanName).join("; "))}`, `+${Math.round(p.load_increase * 100)}% load`);
     const kind = esc(ASSET_LABEL[p.asset_type] || p.asset_type);
     if (id === "assets" || id === "nodry") {
       const flooded = wet && p["flooded_" + s], load = s !== "0" && D.network.halos.features.find((h) => h.properties.scenario === s && h.properties.to === p.name);
-      if (flooded && p.prot) return tipHTML(p.name ? esc(p.name) : kind, warn(`${kind}, protected at ${tideShort(s)}`, C.contested), "Its households keep their route");
-      return tipHTML(p.name ? esc(p.name) : kind, flooded ? warn(`${kind}, floods at ${tideShort(s)}`) : kind,
-        flooded ? (p["nodry_" + s] > 0 ? warn(`${fmt(p["nodry_" + s])} households with no dry route`) : p["added_m_" + s] != null ? `+${fmt(p["added_m_" + s])} m to ${esc(p["fallback_" + s])}` : "")
-          : load ? warn(`+${Math.round(load.properties.load_increase * 100)}% load from ${esc(load.properties.absorbs_from)}`, C.load) : "");
+      if (flooded && p.prot) return tipHTML(p.name ? esc(cleanName(p.name)) : kind, warn(`${kind}, protected at ${tideShort(s)}`, C.contested), "Its households keep their route");
+      return tipHTML(p.name ? esc(cleanName(p.name)) : kind, flooded ? warn(`${kind}, floods at ${tideShort(s)}`) : kind,
+        flooded ? (p["nodry_" + s] > 0 ? warn(`${fmt(p["nodry_" + s])} households with no dry route`) : p["added_m_" + s] != null ? `+${fmt(p["added_m_" + s])} m to ${esc(cleanName(p["fallback_" + s]))}` : "")
+          : load ? warn(`+${Math.round(load.properties.load_increase * 100)}% load from ${esc(String(load.properties.absorbs_from).split("; ").map(cleanName).join("; "))}`, C.load) : "");
     }
     if (id === "wetlands-fill") return tipHTML("Wetland", esc(String(p.wetland_type).toLowerCase()), `${p.acres} acres of this type here`);
     if (id === "open-space-fill") return tipHTML(esc(p.site_name || "Open space"), esc(p.typelong || ""), p.acres != null ? `${p.acres} acres` : "");
@@ -758,6 +846,10 @@ function main(W) {
       apply();
     }));
     $("#legend-panel").addEventListener("click", (e) => { if (!e.target.closest("#tool-reset")) return; state.prot = []; toolNote = ""; apply(); });
+    $("#legend-panel").addEventListener("toggle", (e) => { if (e.target.classList && e.target.classList.contains("score-more")) detailsOpen = e.target.open; }, true);
+    $("#site-cards").addEventListener("click", (e) => { const b = e.target.closest(".site-card"); if (b) goSite(Number(b.dataset.rank)); });
+    // the last step: leave the story with everything at hand
+    $("#explore").addEventListener("click", () => { leaveStory(); state.view = "planner"; $("#drawer").open = true; $("#panel").classList.remove("collapsed"); apply(); });
     // the guided story: Back / Next and the step dots
     const cur = () => state.step || lastStep;
     $("#step-back").addEventListener("click", () => goStep(state.step ? Math.max(1, cur() - 1) : cur(), true));

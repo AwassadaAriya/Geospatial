@@ -1,6 +1,6 @@
 /* Grid view: the study area with no tiles and no coastline, as three experiments on one canvas.
    A  Pixel field  each 100 m cell at its real place, coloured by its area-weighted Who leads value; flooded cells turn to water
-   B  Plots        neighbourhoods x scenarios; each dot is the same area of parcel land, taken in order from the shore
+   B  Plots        one row per neighbourhood, the scenario shown; each dot is the same area of parcel land, filled from the shore
    C  Strips       one barcode per neighbourhood; each parcel a bar as wide as its area, shore on the left
    Above each chart: a one-sentence headline computed from the data for the scenario shown, and a "How to read this" key
    drawn with the same primitives as the chart. The neighbourhood the headline names is outlined and labelled on the chart.
@@ -27,7 +27,7 @@ window.GridView = (() => {
   const SC_NAME = { 0: "Today", 21: "+21 in", 36: "+36 in" };
   const ERA = { 21: "the 2050s", 36: "the 2070s" };
   const EXPS = { A: "Pixel field", B: "Plots", C: "Strips" };
-  const TABS = ["C", "A"];                   // Plots stays in code, reachable only with ?exp=B
+  const TABS = ["C", "A", "B"];              // Strips · Pixel field · Plots
   const pct = (x) => Math.round(x * 100) + "%";
   const THE = new Set(["North End", "West End", "Leather District", "South End", "South Boston Waterfront"]);      // "the North End"
   const the = (name) => (THE.has(name) ? "the " : "") + name;
@@ -186,7 +186,7 @@ window.GridView = (() => {
     const CHIPS = {
       C: () => [ramp(), `Public paved ${sw(P.contested, "tick")}`, `Under water ${sw(P.water)}`, `<i class="chip dash"></i> ${M.nature_band_m} m from shore`],
       A: () => [ramp(), `Under water ${sw(P.water)}`, `Station ${sw(P.ink, "sq")} cut off <i class="chip sq hollow"></i>`, `One square = ${M.cell_m} m`],
-      B: () => [`Natural ${sw(P.natural, "dot")}`, `Urban ${sw(P.urban, "dot")}`, `Public paved ${sw(P.contested, "dot")}`, `Under water ${sw(P.water, "dot")}`, `One dot = ${G.plot_unit_ha} ha`],
+      B: () => [`Natural ${sw(P.natural, "dot")}`, `Urban ${sw(P.sig[3], "dot")}${sw(P.sig[4], "dot")}`, `Public paved ${sw(P.contested, "dot")}`, `Under water ${sw(P.water, "dot")}`, `One dot = ${G.plot_unit_ha} ha`],
     };
     function draw() {
       if (!box) layout();
@@ -230,34 +230,31 @@ window.GridView = (() => {
     }
 
     function drawB() {
-      const LAB = 180, HEAD = 26, cols = ["0", "21", "36"], pw = (box.w - LAB) / 3, rh = (box.h - HEAD) / H;
-      // one dot pitch for every panel, so equal dots mean equal land: the largest neighbourhood just fits its panel
-      const big = Math.max(...units.map((u) => u.length)), inner = { w: pw - 46, h: rh - 8 };
+      // one panel, the scenario shown; each row is a neighbourhood's land as equal-area dots, filled from the shore (top-left).
+      // Every row has the same height, so a longer row is more land. Right column: today -> the scenario shown.
+      const LAB = 180, HEAD = 26, RIGHT = 96, to = sc === "0" ? "36" : sc, rh = (box.h - HEAD) / H;
+      const big = Math.max(...units.map((u) => u.length)), inner = { w: box.w - LAB - RIGHT, h: rh - 12 };
       let p = Math.floor(Math.sqrt(inner.w * inner.h / big));
-      while (p > 2 && Math.ceil(big / Math.floor(inner.h / p)) * p > inner.w) p--;
-      const maxRows = Math.max(1, Math.floor(inner.h / p)), html = [], spots = [];
-      cols.forEach((s, j) => html.push(anno(box.x + LAB + j * pw + 4, box.y + 10, SC_NAME[s], "head")));
+      while (p > 3 && Math.ceil(big / Math.max(1, Math.floor(inner.h / p))) * p > inner.w) p--;
+      const kr = Math.max(1, Math.floor(inner.h / p)), r = p * 0.36, html = [], spots = [], x0 = box.x + LAB;
+      const urbanGrey = (u) => css(sigRGB(Math.max(0.75, Math.min(1, u.sig / u.a))));        // the city half of the ramp: light to mid grey
+      html.push(anno(x0, box.y + 10, `${SC_NAME[sc]} · shore at top-left`, "head"), anno(box.x + box.w, box.y + 10, `Today → ${SC_NAME[to]}`, "head", "right"));
       M.hoods.forEach((name, h) => {
-        const us = units[h], y0 = box.y + HEAD + h * rh, kr = Math.min(maxRows, Math.max(1, Math.ceil(Math.sqrt(us.length)))), kc = Math.ceil(us.length / kr);
-        if (h === F.h) { highlight(g, box.x - 8, y0 + 1, box.w + 16, rh - 2); html.push(anno(box.x + box.w, y0 + rh / 2, F.label, "num on", "right")); }
+        const us = units[h], y0 = box.y + HEAD + h * rh, rows = Math.min(kr, us.length), kc = Math.ceil(us.length / rows), top = y0 + (rh - rows * p) / 2;
+        if (h === F.h) highlight(g, box.x - 8, y0 + 1, box.w + 16, rh - 2);
         html.push(anno(box.x, y0 + rh / 2, name, h === F.h ? "hood on" : "hood"));
-        const pos = diagPos(kc, kr, kc * kr);
-        cols.forEach((s, j) => {
-          const x0 = box.x + LAB + j * pw + 4;
-          us.forEach((u, k) => {
-            const [ci, ri] = pos[k], cx = x0 + ci * p + p / 2, cy = y0 + 4 + ri * p + p / 2;
-            const flooded = s !== "0" && u["f" + s] / u.a >= THR;
-            dotB(g, cx, cy, p * 0.42 * Math.sqrt(u.a / U), flooded ? P.water : P[u.cls]);
-            spots.push([cx, cy, p / 2, h, k, s]);
-          });
-          html.push(anno(x0 + kc * p + 8, y0 + 4 + Math.min(kr * p, inner.h) / 2, Math.round(claim[s][h] * 100) + "%", s === sc ? "num on" : "num"));
+        diagPos(kc, rows, us.length).forEach(([ci, ri], k) => {
+          const u = us[k], cx = x0 + ci * p + p / 2, cy = top + ri * p + p / 2;
+          const flooded = sc !== "0" && u["f" + sc] / u.a >= THR;
+          dotB(g, cx, cy, r * Math.sqrt(u.a / U), flooded ? P.water : u.cls === "urban" ? urbanGrey(u) : P[u.cls]);
+          spots.push([cx, cy, p / 2, h, k, sc]);
         });
-        g.strokeStyle = "rgba(0,0,0,.07)"; g.lineWidth = 1; g.beginPath(); g.moveTo(box.x + LAB, y0 + rh - 0.5); g.lineTo(box.x + box.w, y0 + rh - 0.5); g.stroke();
+        html.push(anno(box.x + box.w, y0 + rh / 2, `${pct(claim[0][h])} → ${pct(claim[to][h])}`, h === F.h ? "num on" : "num", "right"));
       });
       notes.innerHTML = html.join("");
       hits = (mx, my) => {
         if (mx < box.x + LAB) { const h = Math.floor((my - box.y - HEAD) / rh); return h >= 0 && h < H ? hoodTip(h) : null; }
-        const s = spots.find(([x, y, r]) => Math.abs(mx - x) <= r && Math.abs(my - y) <= r); if (!s) return null;
+        const s = spots.find(([x, y, rr]) => Math.abs(mx - x) <= rr && Math.abs(my - y) <= rr); if (!s) return null;
         const u = units[s[3]][s[4]];
         return `${esc(M.hoods[s[3]])}, ${G.plot_unit_ha} ha unit ${s[4] + 1}, mostly parcel ${line(u.top, u.sig / u.a, u["f" + s[5]] / u.a, s[5])}`;
       };

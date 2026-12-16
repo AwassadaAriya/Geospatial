@@ -12,7 +12,7 @@
 <script>
   // one version string for every local file, so a reload never mixes a new page with cached scripts or styles.
   // written by map/stamp_version.py (a hash of docs/*.js, *.css, *.json); app.js uses it for weights.json too
-  window.V = "4410fb16";
+  window.V = "cca84fe4";
   window.asset = (path) => path + "?v=" + window.V;
   document.write('<link href="' + asset("style.css") + '" rel="stylesheet">');
 </script>
@@ -30,6 +30,8 @@
     <div class="grain"></div>
   </div>
   <div class="mapwrap" id="wrap-sat"><div id="map-sat" class="map"></div></div>
+  <!-- Grid view: no tiles, no coastline; three experiments drawn by docs/grid.js -->
+  <div class="mapwrap" id="wrap-grid"><canvas></canvas><div class="grid-notes"></div><div class="grid-ui"></div><div class="grid-tip" hidden></div></div>
   <div id="lens-ring"></div>
 </div>
 
@@ -53,7 +55,7 @@
     <summary>All layers</summary>
     <div class="acc-body">
       <div class="field"><div class="seg" id="seg-view" role="group" aria-label="View">
-        <button data-v="planner">Basemap</button><button data-v="atlas">Etching</button><button data-v="ink">Overprint</button>
+        <button data-v="planner">Basemap</button><button data-v="atlas">Etching</button><button data-v="ink">Overprint</button><button data-v="grid">Grid</button>
       </div></div>
       <div class="field" id="seg-lens"><span class="ctl-label">X-ray</span>
         <label class="chk"><input type="checkbox" data-lens="other"> <span id="lens-other">Etching</span></label>
@@ -76,7 +78,7 @@
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
   // local scripts in order, each with the version string
-  ["data/stats.js", "data/parcels.js", "data/flood21.js", "data/flood36.js", "data/water.js", "data/aoi.js", "data/stores.js", "data/streets.js", "data/tracts.js", "data/svi.js", "data/blueline.js", "data/stations.js", "data/assets.js", "data/power_subs.js", "data/network.js", "data/wetlands.js", "data/open_space.js", "data/hexes.js", "data/land.js", "data/shore.js", "data/ink.js", "overprint.js", "app.js"]
+  ["data/stats.js", "data/parcels.js", "data/flood21.js", "data/flood36.js", "data/water.js", "data/aoi.js", "data/stores.js", "data/streets.js", "data/tracts.js", "data/svi.js", "data/blueline.js", "data/stations.js", "data/assets.js", "data/power_subs.js", "data/network.js", "data/wetlands.js", "data/open_space.js", "data/hexes.js", "data/land.js", "data/shore.js", "data/ink.js", "data/grid.js", "overprint.js", "grid.js", "app.js"]
     .forEach((f) => document.write('<script src="' + asset(f) + '"><\/script>'));
 </script>
 </body>

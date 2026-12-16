@@ -82,10 +82,11 @@ function main(W) {
   // ------------------------------------------------------------------ state (URL params make any state linkable)
   const q = new URLSearchParams(location.search);
   const onList = q.has("on") ? q.get("on").split(",").filter(Boolean) : DEFAULT_ON;     // "?on=" means nothing ticked
-  const VIEWS = ["planner", "atlas", "ink"], LENSES = ["off", "other", "sat"];
+  const VIEWS = ["planner", "atlas", "ink", "grid"], EXPS = ["A", "B", "C"], LENSES = ["off", "other", "sat"];
   const SCEN = ["0", "21", "36"];
   const state = { view: VIEWS.includes(q.get("view")) ? q.get("view") : "planner", lens: LENSES.includes(q.get("lens")) ? q.get("lens") : "off", on: {},
     sc: SCEN.includes(q.get("sc")) ? q.get("sc") : null,         // flood scenario: today, +21 in, +36 in
+    exp: EXPS.includes(q.get("exp")) ? q.get("exp") : "A",         // Grid view experiment: A pixel field, B plots, C strips
     step: null };                                                 // guided story step 1-4, or null while exploring freely
   // ?step=N restores a story step; a bare address starts the story; any other link (view, on, sc) is free exploration
   const askedStep = Number(q.get("step"));
@@ -98,6 +99,7 @@ function main(W) {
     p.set("on", Object.keys(state.on).filter((k) => state.on[k]).join(","));
     p.set("sc", state.sc);
     if (state.lens === "off") p.delete("lens"); else p.set("lens", state.lens);
+    if (state.view === "grid") p.set("exp", state.exp); else p.delete("exp");
     history.replaceState(null, "", "?" + p.toString().replace(/%2C/g, ",") + location.hash);
   }
   // the Overprint view uses the same toggles: each layer is one ink (owner type prints two)
@@ -387,14 +389,17 @@ function main(W) {
   function apply() {
     paint(planner, THEME.planner); paint(atlas, THEME.atlas);
     // which map is on top, and what the lens shows
-    const lensSrc = state.lens === "off" ? null : state.lens === "sat" ? "sat" : (state.view === "planner" ? "atlas" : "planner");
+    const isGrid = state.view === "grid";
+    const lensSrc = state.lens === "off" || isGrid ? null : state.lens === "sat" ? "sat" : (state.view === "planner" ? "atlas" : "planner");
     if (controlsFor !== state.view) renderControls();
+    $("#wrap-grid").classList.toggle("active", isGrid);
+    if (isGrid) grid.show(state.exp, state.sc);
     Object.keys(maps).forEach((n) => { const w = $("#wrap-" + n); w.classList.toggle("active", n === state.view);
       w.classList.toggle("lens", n === lensSrc); });
     $("#stage").classList.toggle("lens-on", !!lensSrc);
     $("#lens-other").textContent = state.view === "planner" ? "Etching" : "Basemap";
-    const cam = { center: maps[state.view].getCenter(), zoom: maps[state.view].getZoom() };
-    Object.entries(maps).forEach(([n, o]) => { if (n !== state.view) o.jumpTo(cam); });
+    if (!isGrid) { const cam = { center: maps[state.view].getCenter(), zoom: maps[state.view].getZoom() };
+      Object.entries(maps).forEach(([n, o]) => { if (n !== state.view) o.jumpTo(cam); }); }
     const mark = (id, key) => document.querySelectorAll(id + " button").forEach((b) => b.classList.toggle("on", b.dataset.v === state[key]));
     mark("#seg-view", "view");
     document.querySelectorAll("#seg-lens input").forEach((i) => { i.checked = state.lens === i.dataset.lens; });
@@ -433,7 +438,7 @@ function main(W) {
   // ------------------------------------------------------------------ panel: legend follows the toggles
   // summary of the network results for the chosen scenario (map/export_web.py computes every number)
   function renderSummary() {
-    $("#summary").hidden = !(state.on.blueline || state.on.assets) || state.view === "ink";      // only with the network on
+    $("#summary").hidden = !(state.on.blueline || state.on.assets) || state.view === "ink" || state.view === "grid";      // only with the network on
     const s = slr(), x = D.network.summary[s], at = s === "0" ? "Today" : `At ${SLR_LABEL[s].replace("at ", "")}`;
     $("#summary").innerHTML = `<div class="sum-head">${at}</div>` + (s === "0" && !x.flooded ? `<div class="muted small">No station or facility floods; the network runs as it does now.</div>` :
       `<div class="sum-row"><b>${fmt(x.flooded)}</b> stations flooded · <b>${fmt(x.cut_off)}</b> cut off</div>` +
@@ -468,6 +473,16 @@ function main(W) {
     renderSummary();
     infoN = 0;
     const rows = [];
+    if (state.view === "grid") {           // Grid view: its own palette (docs/grid.js), one line per colour
+      const GP = grid.palette, e = state.exp;
+      if (e !== "B") rows.push(line(grad(GP.sig), "Nature leads → city leads", "Area-weighted Who leads value (map/significance.py)."));
+      if (e === "B") rows.push(line(dot(GP.natural, GP.natural, 0, 10), "Mostly natural ground"), line(dot(GP.urban, GP.urban, 0, 10), "Mostly urban"),
+        line(dot(GP.contested, GP.contested, 0, 10), "Mostly public paved", `Each dot = ${W.grid_view.plot_unit_ha} ha of parcel land, in order from the shore (top-left). % = share natural or under water.`));
+      if (slr() !== "0") rows.push(line(box(GP.water), `Under water at +${slr()} in`, `At least ${Math.round(W.grid_view.flooded_min_share * 100)}% of the land inside the flood.`));
+      if (e === "A") rows.push(line(`<span class="sw" style="background:#1b1b1b;border-radius:1px;width:9px;height:9px;margin:0 2px"></span>`, "Station; hollow = cut off"));
+      if (e === "C") rows.push(line(`<span class="sw" style="background:${GP.contested};width:2px;height:10px;border:0;margin:0 6px"></span>`, "Public paved parcel"));
+      $("#legend").innerHTML = rows.join(""); $("#legend-panel").style.display = ""; return;
+    }
     if (state.view === "ink") {
       OP.INKS.filter(inkOn).forEach((i) => rows.push(line(`<span class="ink-sw" style="background:${i.color}"></span>`, esc(i.label))));
       $("#legend").innerHTML = rows.length ? rows.join("") + `<div class="lg-row muted small">Bigger dot = more of it</div>` : `<div class="muted small">Tick a layer to print it.</div>`;
@@ -598,6 +613,12 @@ function main(W) {
   }
 
   // ------------------------------------------------------------------ wiring
+  // Grid view (docs/grid.js): its own switches for experiment and scenario
+  const grid = window.GridView.create($("#wrap-grid"), D.grid, W, { onPick: (k, v) => {
+    leaveStory();
+    if (k === "exp") state.exp = v; else { state.sc = v; followSwitch(); }
+    apply();
+  } });
   let loaded = 0;
   function ready() {
     if (++loaded < 3) return;

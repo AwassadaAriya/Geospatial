@@ -119,20 +119,28 @@ def report(p, W, before=None):
         print(f"    {lo:.1f}-{hi:.1f}  {c:>6}  {'#' * int(round(60 * c / max(counts.max(), 1)))}")
     print("  by neighbourhood (mean):", p.groupby("neighborhood")["significance"].mean().round(2).sort_values().to_dict())
 
-    w = p["area_m2"].fillna(0); imp = p["impervious_frac"].fillna(0)
-    print("\ntargets (area-weighted, NLCD 2021 impervious):")
+    # natural share = pervious OR wetland OR open space (map/natural.py); urban share = NLCD 2021 impervious
+    if "natural_share" not in p.columns:
+        raise SystemExit("parcels.parquet has no natural_share: run python map/pipeline.py score first")
+    w = p["area_m2"].fillna(0)
+    share = {"natural": p["natural_share"], "urban": p["impervious_frac"]}
+    print("\ntargets (area-weighted; natural = pervious, wetland or open space; urban = impervious):")
     for name, t in W["targets"].items():
         if name == "about":
             continue
         m = p["sig_zone"] == t["zone"]
         if not m.any():
             print(f"  {name}: no parcels in zone '{t['zone']}'"); continue
-        urban = float((imp[m] * w[m]).sum() / w[m].sum())
-        if "natural_share_min" in t:
-            have, want, kind = 1 - urban, t["natural_share_min"], "natural"
-        else:
-            have, want, kind = urban, t["urban_share_min"], "urban"
-        print(f"  {name} ({int(m.sum())} parcels): {kind} share {have:.0%}, target >= {want:.0%} -> {'met' if have >= want else 'not met'}")
+        kind = "natural" if "natural_share_min" in t else "urban"
+        want = t[f"{kind}_share_min"]
+        v, ww = share[kind][m], w[m]
+        ok = v.notna()
+        have = float((v[ok] * ww[ok]).sum() / ww[ok].sum())
+        extra = ""
+        if kind == "natural":                                   # what the old definition (pervious only) gave
+            old = 1 - p["impervious_frac"][m]
+            extra = f" (pervious only: {float((old[ok] * ww[ok]).sum() / ww[ok].sum()):.0%})"
+        print(f"  {name} ({int(m.sum())} parcels): {kind} share {have:.0%}{extra}, target >= {want:.0%} -> {'met' if have >= want else 'not met'}")
 
 
 def main():

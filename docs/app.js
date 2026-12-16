@@ -31,7 +31,12 @@ function main(W) {
     sig: ["#17695c", "#7fb7a4", "#ece6d6", "#b07a5a", "#5a2410"],        // 0 nature leads (cool) to 1 city leads (warm, dark)
     grocer: "#8d4b2f", convenience: "#c9a48c",
     critical: "#d03b3b", blueLine: "#003da5", power: "#b7791f",
+    cutoff: "#c2185b",                       // dry but disconnected: a hollow ring in this outline
+    fallback: "#7a1f1f", load: "#b5651d",    // flooded facility -> nearest dry one; extra load on the dry one
     expo: ["#cde2fb", "#86b6ef", "#3987e5", "#1c5cab", "#0d366b"],
+    wetland: "#178a86", openSpace: "#5e9f4f",                                // natural: living ground
+    canopy: ["#3e5871", "#9aaebf", "#eef0ea", "#9fcd96", "#2b7a3d"],     // canopy change: loss (slate) to gain (green)
+    heat: ["#e3efec", "#acd2cb", "#68a5a4", "#2f6f80", "#173d57"],       // heat index: light = cooler, dark = hotter (kept in the cool family)
     lines: { red: "#da291c", orange: "#ed8b00", blue: "#003da5", green: "#00843d", silver: "#7c878e", other: "#5b6770" },     // MBTA line colours
   };
   const SLR_LABEL = { 0: "today", 21: "at +21 in, 2050s", 36: "at +36 in, 2070s" };
@@ -39,12 +44,13 @@ function main(W) {
   // ------------------------------------------------------------------ layer toggles (one list, all views)
   // What each layer is on screen. Its class (the heading it sits under), source and rationale come from weights.json,
   // so moving a layer to another class there moves it in the panel and legend. "check" layers stack; "fill" layers
-  // colour the parcels, so only one shows at a time.
+  // colour the parcels, so only one shows at a time; "hex" layers colour the city's 25 ha hex grid, also one at a time.
   const LAYER_UI = {
     f21: { label: "High tide at +21 in (2050s)", kind: "check" },
     f36: { label: "High tide at +36 in (2070s)", kind: "check" },
     expo: { label: "Flood exposure", kind: "fill" },
-    wetlands: { label: "Wetlands" }, open_space: { label: "Open space" }, tree_canopy: { label: "Tree canopy" }, heat: { label: "Heat" },
+    wetlands: { label: "Wetlands", kind: "check" }, open_space: { label: "Open space", kind: "check" },
+    tree_canopy: { label: "Tree canopy change", kind: "hex" }, heat: { label: "Summer heat index", kind: "hex" },
     blueline: { label: "Subway and Silver Line", kind: "check" },
     power: { label: "Electrical substations", kind: "check" },
     assets: { label: "Critical facilities", kind: "check" },
@@ -60,8 +66,12 @@ function main(W) {
   const cls = (k) => (W.layers[k] || {}).class || "data";
   const LIVE = Object.keys(W.layers).filter((k) => W.layers[k].in_data && LAYER_UI[k] && LAYER_UI[k].kind);
   Object.keys(W.layers).filter((k) => W.layers[k].in_data && !(LAYER_UI[k] && LAYER_UI[k].kind)).forEach((k) => console.warn(`weights.json layer "${k}" has data but no drawing yet`));
-  const FILL_KEYS = LIVE.filter((k) => LAYER_UI[k].kind === "fill"), TRACT_KEYS = Object.keys(INPUT_UI);
-  const GROUP_KEYS = { pf: FILL_KEYS, tf: TRACT_KEYS };
+  const FILL_KEYS = LIVE.filter((k) => LAYER_UI[k].kind === "fill"), HEX_KEYS = LIVE.filter((k) => LAYER_UI[k].kind === "hex"), TRACT_KEYS = Object.keys(INPUT_UI);
+  const GROUP_KEYS = { pf: FILL_KEYS, hx: HEX_KEYS, tf: TRACT_KEYS };
+  const NS = W.natural_sources, CANOPY = NS.canopy_period_shown.replace("canopy_", "");       // canopy period the map colours by
+  const yrs = (period) => period.replace("_", "–");
+  const HEAT_F = NS.hex.heat.value, HEAT_AT = { am: "6 a.m.", p2: "3 p.m.", ev: "7 p.m." }[HEAT_F.split("_")[1]] || HEAT_F;
+  const HEAT_WHAT = HEAT_F.endsWith("HI") ? "Heat index" : "Air temperature";
   // drawn whatever is ticked: neighbourhood outline and streets (Analyze Boston), land and water (census tract boundaries), the satellite x-ray
   const BASE_SOURCES = ["Analyze Boston", "US Census ACS via Esri Living Atlas", "Esri World Imagery"];
   const SOURCES = [...new Set(BASE_SOURCES.concat(LIVE.map((k) => W.layers[k].source), TRACT_KEYS.map((k) => W.weight_inputs[k].source)))].join(" · ");
@@ -71,22 +81,30 @@ function main(W) {
   const q = new URLSearchParams(location.search);
   const onList = q.has("on") ? q.get("on").split(",").filter(Boolean) : DEFAULT_ON;     // "?on=" means nothing ticked
   const VIEWS = ["planner", "atlas", "ink"], LENSES = ["off", "other", "sat"];
-  const state = { view: VIEWS.includes(q.get("view")) ? q.get("view") : "planner", lens: LENSES.includes(q.get("lens")) ? q.get("lens") : "off", on: {} };
+  const SCEN = ["0", "21", "36"];
+  const state = { view: VIEWS.includes(q.get("view")) ? q.get("view") : "planner", lens: LENSES.includes(q.get("lens")) ? q.get("lens") : "off", on: {},
+    sc: SCEN.includes(q.get("sc")) ? q.get("sc") : null };       // flood scenario: today, +21 in, +36 in
   function writeURL() {                  // keep the address bar in step so any state can be shared or reloaded
     const p = new URLSearchParams(location.search);
     p.set("view", state.view);
     p.set("on", Object.keys(state.on).filter((k) => state.on[k]).join(","));
+    p.set("sc", state.sc);
     if (state.lens === "off") p.delete("lens"); else p.set("lens", state.lens);
     history.replaceState(null, "", "?" + p.toString().replace(/%2C/g, ",") + location.hash);
   }
   // the Overprint view uses the same toggles: each layer is one ink (owner type prints two)
   const OP = window.Overprint;
-  OP.configure(W);
+  OP.configure(W, D.ink.meta || {});
   const inkOn = (i) => !!state.on[i.follows || i.k] && !(i.byTide && slr() === "0");
-  const slr = () => state.on.f36 ? "36" : state.on.f21 ? "21" : "0";   // scenario the data layers follow: the highest tide ticked
+  const slr = () => state.sc;            // scenario everything follows (the switch at the top of Urban)
+  // the switch and the two flood checkboxes stay in step: the switch shows that tide's extent; ticking floods sets the highest one ticked
+  const followSwitch = () => { state.on.f21 = state.sc === "21"; state.on.f36 = state.sc === "36"; };
+  const followFloods = () => { state.sc = state.on.f36 ? "36" : state.on.f21 ? "21" : "0"; };
   LIVE.concat(TRACT_KEYS).forEach((k) => { state.on[k] = onList.includes(k); });
   FILL_KEYS.filter((k) => state.on[k]).slice(1).forEach((k) => { state.on[k] = false; });     // a link can only colour parcels one way
   TRACT_KEYS.filter((k) => state.on[k]).slice(1).forEach((k) => { state.on[k] = false; });
+  HEX_KEYS.filter((k) => state.on[k]).slice(1).forEach((k) => { state.on[k] = false; });
+  if (state.sc) followSwitch(); else followFloods();        // a link with ?sc= wins; older links fall back to the flood ticks
 
   // ------------------------------------------------------------------ maps
   const GLYPHS = "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf";
@@ -139,7 +157,10 @@ function main(W) {
   function build(m, T) {
     const src = (id, data) => m.addSource(id, { type: "geojson", data });
     ["parcels", "aoi", "flood21", "flood36", "water", "stores", "streets",
-      "blueline", "stations", "tracts", "svi", "assets", "power_subs"].forEach((k) => src(k, D[k]));
+      "blueline", "stations", "tracts", "svi", "assets", "power_subs", "wetlands", "open_space", "hexes"].forEach((k) => src(k, D[k] || { type: "FeatureCollection", features: [] }));
+    const N = D.network;          // map/network.py results, exported by map/export_web.py
+    src("links", N.links); src("fallbacks", N.fallbacks); src("halos", N.halos);
+    pattern(m, "nodry", nodryIcon, 26);
     const label = (size) => ({ "text-font": ["Open Sans Semibold"], "text-size": size || 11.5 });
     const halo = { "text-color": "#111", "text-halo-color": T.halo, "text-halo-width": 1.6 };
     const add = (l) => m.addLayer(l);
@@ -156,6 +177,8 @@ function main(W) {
     add({ id: "svi-fill", type: "fill", source: "svi", paint: { "fill-opacity": 0.6, "fill-outline-color": "#fff", "fill-color": stepColor("vuln_pct", [0.2, 0.4, 0.6, 0.8], C.people) } });
     add({ id: "flood36", type: "fill", source: "flood36", paint: { "fill-color": C.flood36, "fill-opacity": T.isAtlas ? 0.25 : 0.45 } });
     add({ id: "flood21", type: "fill", source: "flood21", paint: { "fill-color": C.flood21, "fill-opacity": T.isAtlas ? 0.25 : 0.45 } });
+    add({ id: "hexes", type: "fill", source: "hexes", paint: { "fill-opacity": T.isAtlas ? 0.75 : 0.65 } });
+    add({ id: "hexes-line", type: "line", source: "hexes", paint: { "line-color": T.isAtlas ? C.ink : "#fff", "line-width": 0.6, "line-opacity": T.isAtlas ? 0.35 : 0.8 } });
     if (T.isAtlas) {                                               // parcels are always inked on paper; data fills print over them
       add({ id: "parcels-shadow", type: "fill", source: "parcels", paint: { "fill-color": C.ink, "fill-opacity": 0.13, "fill-translate": [1.6, 1.6] } });
       add({ id: "parcels-base", type: "fill", source: "parcels", paint: { "fill-color": C.parcelPale } });
@@ -166,20 +189,47 @@ function main(W) {
       if (!T.isAtlas) return;
       add({ id: "tide" + s, type: "line", source: "flood" + s, paint: { "line-color": T.etch, "line-width": 1.1, "line-dasharray": [3, 2] } });
     });
+    add({ id: "open-space-fill", type: "fill", source: "open_space", paint: { "fill-color": C.openSpace, "fill-opacity": T.isAtlas ? 0.35 : 0.45 } });
+    add({ id: "open-space-line", type: "line", source: "open_space", paint: { "line-color": C.openSpace, "line-width": 1 } });
+    add({ id: "wetlands-fill", type: "fill", source: "wetlands", paint: { "fill-color": C.wetland, "fill-opacity": T.isAtlas ? 0.4 : 0.5 } });
+    add({ id: "wetlands-line", type: "line", source: "wetlands", paint: { "line-color": C.wetland, "line-width": 1, "line-dasharray": [2, 1] } });
     add({ id: "unpave", type: "line", source: "parcels", filter: ["==", ["get", "unpave_candidate"], 1], paint: { "line-color": C.contested, "line-width": 1.8, "line-dasharray": [2, 1.5] } });
     add({ id: "aoi", type: "line", source: "aoi", paint: T.isAtlas ? { "line-color": "#111", "line-width": 1, "line-dasharray": [0.6, 2.4] } : { "line-color": "#333", "line-width": 1.4, "line-dasharray": [4, 3] } });
-    add({ id: "blueline", type: "line", source: "blueline", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": T.line, "line-width": T.isAtlas ? zoomW(1, 2.2, 7) : zoomW(1, 1.6, 5) } });
-    add({ id: "assets", type: "circle", source: "assets", paint: { "circle-radius": 4, "circle-color": "#7a1f1f", "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } });
+    // transit: track between network stations; a link is unusable when either end is flooded or cut off
+    const lw = T.isAtlas ? zoomW(1, 2.2, 7) : zoomW(1, 1.6, 5);
+    add({ id: "links", type: "line", source: "links", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": T.line, "line-width": lw } });
+    add({ id: "links-dead", type: "line", source: "links", paint: { "line-color": T.line, "line-width": lw, "line-opacity": 0.45, "line-dasharray": [1.2, 1.2] } });
+    // facilities: load halo on dry fallbacks, a line from each flooded facility to its nearest dry one
+    add({ id: "halos", type: "circle", source: "halos", paint: { "circle-color": C.load, "circle-opacity": 0.16, "circle-stroke-color": C.load, "circle-stroke-width": 1.4, "circle-stroke-opacity": 0.8,
+      "circle-radius": ["+", 7, ["*", 26, ["sqrt", ["max", 0, ["get", "load_increase"]]]]] } });       // area grows with the % load increase
+    add({ id: "fallbacks", type: "line", source: "fallbacks", layout: { "line-cap": "round" }, paint: { "line-color": C.fallback, "line-width": 1.8, "line-dasharray": [3, 1.5] } });
+    add({ id: "assets", type: "circle", source: "assets", paint: { "circle-radius": 4, "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } });
+    add({ id: "nodry", type: "symbol", source: "assets", layout: { "icon-image": "nodry", "icon-allow-overlap": true, "icon-ignore-placement": true } });
     add({ id: "stores", type: "circle", source: "stores", paint: { "circle-stroke-width": 1.6, "circle-radius": zoomW(["match", ["get", "size"], 3, 2.6, 2, 1.5, 1], 2.2, 5.5) } });
-    add({ id: "stations", type: "circle", source: "stations", paint: { "circle-radius": zoomW(1, 3.4, 10), "circle-stroke-width": 2 } });
+    add({ id: "stations", type: "circle", source: "stations", paint: { "circle-radius": zoomW(["+", 0.45, ["*", 1.1, ["coalesce", ["get", "weight"], 0.3]]], 3.4, 10) } });     // size = node weight
     add({ id: "power-subs", type: "circle", source: "power_subs", paint: { "circle-radius": zoomW(1, 4.5, 11), "circle-color": T.hole, "circle-stroke-color": C.power, "circle-stroke-width": 3 } });
     if (!T.isAtlas) add({ id: "ref", type: "raster", source: "ref" });      // official label layer sits above the data
     const caps = T.isAtlas ? (e) => ["upcase", e] : (e) => e;
+    // network labels go in before the station names, so a station name wins when they collide
+    const num = (k) => ["number-format", ["get", k], { locale: "en-US", "max-fraction-digits": 0 }];
+    add({ id: "fallbacks-label", type: "symbol", source: "fallbacks", layout: Object.assign({ "symbol-placement": "line-center", "text-field": ["concat", "+", num("added_m_median"), " m"], "text-offset": [0, -0.7] }, label(11)),
+      paint: Object.assign({}, halo, { "text-color": C.fallback }) });
+    add({ id: "halos-label", type: "symbol", source: "halos", layout: Object.assign({ "text-field": ["concat", "+", ["to-string", ["round", ["*", 100, ["get", "load_increase"]]]], "% load"], "text-offset": [0, -1.6], "text-anchor": "bottom" }, label(10.5)),
+      paint: Object.assign({}, halo, { "text-color": "#7a4210" }) });
+    add({ id: "nodry-label", type: "symbol", source: "assets", layout: Object.assign({ "text-anchor": "top", "text-offset": [0, 1] }, label(10.5)), paint: Object.assign({}, halo, { "text-color": C.fallback }) });
     add({ id: "stations-label", type: "symbol", source: "stations", layout: Object.assign({ "text-field": caps(["get", "name"]), "text-offset": [0, 1.2], "text-anchor": "top", "text-padding": 4, "text-letter-spacing": T.isAtlas ? 0.12 : 0 }, label(T.isAtlas ? 10.5 : 11.5)), paint: halo });
     add({ id: "power-label", type: "symbol", source: "power_subs", layout: Object.assign({ "text-field": caps(["get", "name"]), "text-offset": [0, 1.3], "text-anchor": "top", "text-padding": 4 }, label(10.5)), paint: Object.assign({}, halo, { "text-color": "#6b4410" }) });
     add({ id: "stores-label", type: "symbol", source: "stores", filter: ["==", ["get", "size"], 3], layout: Object.assign({ "text-field": ["get", "name"], "text-offset": [0, 1.2], "text-anchor": "top" }, label(10.5)), paint: halo });
     wireTips(m, pickFeature(m));
   }
+  function nodryIcon(g, n) {                // no dry route: a dark diamond with a white cross
+    g.translate(n / 2, n / 2); g.rotate(Math.PI / 4);
+    g.fillStyle = C.fallback; g.strokeStyle = "#fff"; g.lineWidth = 2;
+    g.fillRect(-n * 0.32, -n * 0.32, n * 0.64, n * 0.64); g.strokeRect(-n * 0.32, -n * 0.32, n * 0.64, n * 0.64);
+    g.rotate(-Math.PI / 4); g.strokeStyle = "#fff"; g.lineWidth = 2.4; g.beginPath();
+    g.moveTo(-n * 0.13, -n * 0.13); g.lineTo(n * 0.13, n * 0.13); g.moveTo(n * 0.13, -n * 0.13); g.lineTo(-n * 0.13, n * 0.13); g.stroke();
+  }
+  const nodryURL = (() => { const c = document.createElement("canvas"); c.width = c.height = 26; nodryIcon(c.getContext("2d"), 26); return c.toDataURL(); })();
 
   // ------------------------------------------------------------------ apply state
   function paint(m, T) {
@@ -199,16 +249,36 @@ function main(W) {
     if (on.transit) m.setPaintProperty("tract-fill", "fill-color", stepColor("transit_pct", [30, 40, 50, 60], C.people));
     else if (on.noveh) m.setPaintProperty("tract-fill", "fill-color", stepColor("noveh_pct", [20, 30, 40, 50], C.people));
 
-    vis("unpave", on.unpave); vis("assets", on.assets);
-    ["blueline", "stations", "stations-label"].forEach((id) => vis(id, on.blueline));
+    ["wetlands-fill", "wetlands-line"].forEach((id) => vis(id, on.wetlands));
+    ["open-space-fill", "open-space-line"].forEach((id) => vis(id, on.open_space));
+    const hex = on.tree_canopy ? "tree_canopy" : on.heat ? "heat" : null;
+    vis("hexes", !!hex); vis("hexes-line", !!hex);
+    if (hex === "tree_canopy") m.setPaintProperty("hexes", "fill-color", ["case", ["==", ["typeof", ["get", "chg_" + CANOPY]], "number"], stepColor("chg_" + CANOPY, [-2, -0.5, 0.5, 2], C.canopy), "rgba(0,0,0,0)"]);
+    if (hex === "heat") m.setPaintProperty("hexes", "fill-color", ["case", ["==", ["typeof", ["get", "heat"]], "number"], stepColor("heat", [96.5, 97, 97.5, 98], C.heat), "rgba(0,0,0,0)"]);
+    vis("unpave", on.unpave);
+    ["links", "links-dead", "stations", "stations-label"].forEach((id) => vis(id, on.blueline));
+    ["assets", "halos", "fallbacks", "nodry", "fallbacks-label", "halos-label", "nodry-label"].forEach((id) => vis(id, on.assets));
+    // network results for the chosen scenario (map/network.py); today nothing is flooded or cut off
+    const dead = wet ? ["==", ["get", "dead_" + s], 1] : false;
+    m.setFilter("links", ["!", dead]); m.setFilter("links-dead", dead);
+    const status = wet ? ["coalesce", ["get", "status_" + s], "open"] : "open";
+    const openInk = T.isAtlas ? "#111" : "#1f2937";
+    m.setPaintProperty("stations", "circle-color", ["match", status, "flooded", C.flood21, "cut off", T.hole, openInk]);
+    m.setPaintProperty("stations", "circle-stroke-color", ["match", status, "cut off", C.cutoff, T.hole]);
+    m.setPaintProperty("stations", "circle-stroke-width", ["match", status, "cut off", 2.6, 1.3]);
+    const thisTide = ["==", ["get", "scenario"], s];
+    m.setFilter("fallbacks", thisTide); m.setFilter("fallbacks-label", thisTide);
+    m.setFilter("halos", thisTide); m.setFilter("halos-label", thisTide);
+    const nd = wet ? [">", ["coalesce", ["get", "nodry_" + s], 0], 0] : false;
+    m.setFilter("nodry", nd); m.setFilter("nodry-label", nd);
+    if (wet) m.setLayoutProperty("nodry-label", "text-field", ["concat", ["number-format", ["get", "nodry_" + s], { locale: "en-US" }], " households,\nno dry route"]);
+    m.setPaintProperty("assets", "circle-color", wet ? ["case", ["==", ["get", "flooded_" + s], 1], C.flood21, C.fallback] : C.fallback);
     ["power-subs", "power-label"].forEach((id) => vis(id, on.power));
 
     vis("stores", on.stores); vis("stores-label", on.stores);
     const closed = wet ? ["==", ["get", "c" + s], 1] : false;
     m.setPaintProperty("stores", "circle-color", ["case", closed, T.hole, ["case", ["==", ["get", "grocer"], 1], C.grocer, C.convenience]]);
     m.setPaintProperty("stores", "circle-stroke-color", ["case", closed, C.critical, "#fff"]);
-    m.setPaintProperty("stations", "circle-color", T.hole);
-    m.setPaintProperty("stations", "circle-stroke-color", T.stationRing);
 
   }
 
@@ -227,6 +297,7 @@ function main(W) {
     mark("#seg-view", "view");
     document.querySelectorAll("#seg-lens input").forEach((i) => { i.checked = state.lens === i.dataset.lens; });
     document.querySelectorAll("#controls input[data-k]").forEach((i) => { i.checked = state.on[i.dataset.k]; });
+    document.querySelectorAll("#seg-sc button").forEach((b) => b.classList.toggle("on", b.dataset.sc === state.sc));
     drawInk();
     document.querySelectorAll("#panel input[type=radio][data-group]").forEach((i) => { i.checked = !!state.on[i.value]; });
     renderLegend();
@@ -242,12 +313,15 @@ function main(W) {
       const L = W.layers[k], ui = LAYER_UI[k] || { label: k.replace(/_/g, " ") }, why = esc(L.rationale);
       if (!LIVE.includes(k)) return `<label class="chk off" title="${why}"><input type="checkbox" disabled> ${esc(ui.label)} <small>no data yet</small></label>`;
       if (ui.kind === "fill") return `<label class="chk" title="${why}"><input type="radio" name="pf" value="${k}" data-group="pf"> ${esc(ui.label)} <small>parcel colour</small></label>`;
+      if (ui.kind === "hex") return `<label class="chk" title="${why}"><input type="radio" name="hx" value="${k}" data-group="hx"> ${esc(ui.label)} <small>hex colour</small></label>`;
       return `<label class="chk" title="${why}"><input type="checkbox" data-k="${k}"> ${esc(ui.label)}</label>`;
     };
     $("#controls").innerHTML = CLASSES.map(([c, name]) => {
       const keys = Object.keys(W.layers).filter((k) => W.layers[k].class === c);
-      return keys.length ? `<div class="grp"><div class="cls-head" title="${esc(W.classes[c])}"><span class="cls-dot ${c}"></span>${name}</div>${keys.map(item).join("")}</div>` : "";
-    }).join("") + `<div class="muted small">One parcel colour at a time; click it again to clear. Weights are a draft (data/weights.json).</div>`;
+      const sw = c === "urban" ? `<div class="field"><span class="ctl-label">Flood scenario for the network</span><div class="seg" id="seg-sc" role="group" aria-label="Flood scenario">` +
+        SCEN.map((s) => `<button data-sc="${s}">${{ 0: "Today", 21: "+21 in", 36: "+36 in" }[s]}</button>`).join("") + `</div></div>` : "";
+      return keys.length ? `<div class="grp"><div class="cls-head" title="${esc(W.classes[c])}"><span class="cls-dot ${c}"></span>${name}</div>${sw}${keys.map(item).join("")}</div>` : "";
+    }).join("") + `<div class="muted small">One parcel colour and one hex colour at a time; click it again to clear. Weights are a draft (data/weights.json).</div>`;
     $("#controls-data").innerHTML = `<p class="muted small">${esc(W.weight_inputs.about)}</p>` + TRACT_KEYS.map((k) =>
       `<label class="chk" title="${esc(W.weight_inputs[k].rationale)}"><input type="radio" name="tf" value="${k}" data-group="tf"> ${INPUT_UI[k]}</label>`).join("");
     if (TRACT_KEYS.some((k) => state.on[k])) $("#acc-data").open = true;      // a shared link that shows one opens the section
@@ -261,7 +335,17 @@ function main(W) {
     const block = (head, items) => items.length ? `<div class="grp"><div class="cls-head">${head}</div>${items.join("")}</div>` : "";
     return CLASSES.map(([c, name]) => block(`<span class="cls-dot ${c}"></span>${name}`, parts[c])).join("") + block("Data behind the weights", parts.data);
   }
+  // summary of the network results for the chosen scenario (map/export_web.py computes every number)
+  function renderSummary() {
+    const s = slr(), x = D.network.summary[s], at = s === "0" ? "Today" : `At ${SLR_LABEL[s].replace("at ", "")}`;
+    $("#summary").innerHTML = `<div class="sum-head">${at}</div>` + (s === "0" && !x.flooded ? `<div class="muted small">No station or facility floods; the network runs as it does now.</div>` :
+      `<div class="sum-row"><b>${fmt(x.flooded)}</b> stations flooded · <b>${fmt(x.cut_off)}</b> cut off</div>` +
+      `<div class="sum-row"><b>${fmt(x.trips_lost)}</b> modelled weekday trips lost (${Math.round(x.trip_share_lost * 100)}%)</div>` +
+      `<div class="sum-row"><b>${fmt(x.households_no_fire_route)}</b> households with no dry route to a fire station</div>` +
+      (x.best_reopen ? `<div class="sum-row">Reopening <b>${esc(x.best_reopen)}</b> alone would save the most: ${fmt(x.best_reopen_trips)} trips</div>` : `<div class="sum-row muted">No station floods, so none to reopen.</div>`));
+  }
   function renderLegend() {
+    renderSummary();
     const parts = { natural: [], urban: [], contested: [], data: [] }, put = (k, html) => parts[cls(k)].push(html);
     if (state.view === "ink") {
       OP.INKS.filter(inkOn).forEach((i) => put(i.follows || i.k, `<div class="lg-row"><span class="ink-sw" style="background:${i.color}"></span>${i.label}</div>`));
@@ -278,13 +362,26 @@ function main(W) {
     else if (on.owner) put("owner", row("", C.owner.public, "Public") + row("", C.owner.exempt, "Tax exempt") + row("", C.owner.private, "Private"));
     else if (on.sig) put("sig", `<div class="lg-block">Who leads, draft weights${ramp(C.sig, "nature leads", "city leads")}` +
       `<div class="muted small">Nature leads within ${F.nature_band_m} m of the shore; the city within ${F.city_buffer_m} m of critical facilities and stations; blended between.</div></div>`);
+    if (on.wetlands) put("wetlands", row("", C.wetland, "Wetland (MassDEP), any type"));
+    if (on.open_space) put("open_space", row("", C.openSpace, "Open space"));
+    if (on.tree_canopy) put("tree_canopy", `<div class="lg-block">Tree canopy change ${yrs(CANOPY)}, percentage points of hex area${ramp(C.canopy, "loss of 2+", "gain of 2+")}<div class="muted small">25 ha hexes; middle = within half a point.</div></div>`);
+    else if (on.heat) put("heat", `<div class="lg-block">${HEAT_WHAT} at ${HEAT_AT}, July 2019 (°F)${ramp(C.heat, "under 96.5", "over 98")}<div class="muted small">Heat Watch, mean over each 25 ha hex.</div></div>`);
     if (on.blueline) {                                  // line swatch striped in the colours of the lines actually drawn
-      const cols = A ? ["#111"] : [...new Set(D.blueline.features.map((f) => C.lines[f.properties.line] || C.lines.other))];
+      const cols = A ? ["#111"] : [...new Set(D.network.links.features.map((f) => C.lines[f.properties.line] || C.lines.other))];
       const stripe = cols.map((c, i) => `${c} ${i / cols.length * 100}% ${(i + 1) / cols.length * 100}%`).join(",");
-      put("blueline", `<div class="lg-row"><span class="sw line" style="border-image:linear-gradient(90deg,${stripe}) 1"></span>Subway and Silver Line</div>` + row("ring", T.stationRing, "Station"));
+      const sw = (fill, stroke, w, px) => `<span class="sw dot" style="background:${fill};border:${w}px solid ${stroke};width:${px}px;height:${px}px"></span>`;
+      const open = A ? "#111" : "#1f2937";
+      put("blueline", `<div class="lg-row"><span class="sw line" style="border-image:linear-gradient(90deg,${stripe}) 1"></span>Subway and Silver Line</div>` +
+        `<div class="lg-row">${sw(open, T.hole, 1, 7)}${sw(open, T.hole, 1, 13)}Station open; larger = higher node weight (draft)</div>` +
+        (wet ? `<div class="lg-row">${sw(C.flood21, T.hole, 1, 11)}Station flooded ${SLR_LABEL[s]}</div>` +
+          `<div class="lg-row">${sw(T.hole, C.cutoff, 2.6, 11)}Station dry but cut off from the network</div>` +
+          `<div class="lg-row"><span class="sw line dash" style="border-color:${A ? "#111" : C.lines.blue}"></span>Track with a flooded or cut-off station at either end</div>` : ""));
     }
     if (on.power) put("power", row("ring", C.power, "Electrical substation"));
-    if (on.assets) put("assets", row("dot", "#7a1f1f", "Critical facility"));
+    if (on.assets) put("assets", row("dot", C.fallback, "Critical facility") + (wet ? row("dot", C.flood21, `Facility flooded ${SLR_LABEL[s]}`) +
+      `<div class="lg-row"><span class="sw line dash" style="border-color:${C.fallback}"></span>To its nearest dry facility, labelled with the added distance by street</div>` +
+      `<div class="lg-row"><span class="sw dot" style="background:rgba(181,101,29,.16);border:1.4px solid ${C.load};width:14px;height:14px"></span>Dry facility taking on its people; larger ring = bigger % load increase</div>` +
+      `<div class="lg-row"><img src="${nodryURL}" width="13" height="13" alt="" style="margin:0 2px"> Households left with no dry route to any facility of that kind</div>` : ""));
     if (on.stores) put("stores", row("dot", C.grocer, "Grocer, larger = supermarket") + row("dot", C.convenience, "Convenience store") + (wet ? row("ring", C.critical, "Store under water") : ""));
     const owners = W.contested_rule.owner_types.map((t) => ({ exempt: "tax exempt" }[t] || t)).join(" or ");
     if (on.unpave) put("unpave", row("line", C.contested, `Public paved land: ${owners}, at least ${pm}% paved`));
@@ -294,7 +391,7 @@ function main(W) {
     else if (on.noveh) parts.data.push(`<div class="lg-block">Households with no car${ramp(C.people, "under 20%", "over 50%")}</div>`);
     const h = legendHTML(parts);
     $("#legend").innerHTML = h;
-    $("#legend-panel").style.display = h ? "" : "none";
+    $("#legend-panel").style.display = "";      // the scenario summary always shows
   }
 
   // ------------------------------------------------------------------ tooltips: stores, stations, substations, assets (Basemap, Etching) and inks (Overprint)
@@ -314,7 +411,7 @@ function main(W) {
     m.on("mouseout", () => pop.remove());
   }
   const pickFeature = (m) => (e) => {
-    const f = m.queryRenderedFeatures(e.point, { layers: ["stores", "stations", "power-subs", "assets"] })[0];
+    const f = m.queryRenderedFeatures(e.point, { layers: ["stores", "stations", "power-subs", "nodry", "assets", "halos", "fallbacks", "wetlands-fill", "open-space-fill", "hexes"] })[0];
     return f ? { lngLat: e.lngLat, html: tip(f) } : null;
   };
   const pickInk = (e) => {
@@ -327,24 +424,48 @@ function main(W) {
   const ASSET_LABEL = { school: "School", fire_station: "Fire station", police: "Police station", hospital: "Hospital", community_centre: "Community centre" };
   const fmt = (n) => Math.round(n).toLocaleString("en-US");
   const small = (t) => `<br><span class="muted small">${t}</span>`;
+  const loadTip = (name, s) => {       // a dry facility taking on people from a flooded one (map/network.py)
+    const h = s !== "0" && D.network.halos.features.find((f) => f.properties.scenario === s && f.properties.to === name);
+    return h ? `<br><span style="color:${C.load}">Takes on ${fmt(h.properties.households_moved)} households from ${esc(h.properties.absorbs_from)}: +${Math.round(h.properties.load_increase * 100)}% load</span>` : "";
+  };
   function tip(f) {
     const p = f.properties, s = slr(), wet = s !== "0";
     const red = (t) => `<br><span style="color:#b3261e">${t}</span>`;
     if (f.layer.id === "power-subs") return `<b>${esc(p.name)} substation</b>` +
       (wet && p["share_" + s] >= W.flood_status.under_water_min_share ? red(`Under water ${SLR_LABEL[s]}`) : "") +
       (p.serves_parcels != null ? small(`Nearest substation for ${fmt(p.serves_parcels)} study parcels and ${fmt(p.serves_facilities)} facilities (assumption: straight-line nearest, not Eversource's feeders)`) : "");
+    if (f.layer.id === "fallbacks") return `<b>${esc(p.facility)} → ${esc(p.fallback)}</b><br>${esc(p.facility)} floods ${SLR_LABEL[s]}; its nearest dry fallback is ${esc(p.fallback)}` +
+      `<br>About ${fmt(p.added_m_median)} m further by street (median, for the households it served)` + (p.households_no_dry_route > 0 ? red(`${fmt(p.households_no_dry_route)} households have no dry route at all`) : "");
+    if (f.layer.id === "halos") return `<b>${esc(p.to)}</b><br>Takes on ${fmt(p.households_moved)} households from ${esc(p.absorbs_from)}` + `<br>+${Math.round(p.load_increase * 100)}% load ${SLR_LABEL[s]}`;
     const kind = esc(ASSET_LABEL[p.asset_type] || p.asset_type);
-    if (f.layer.id === "assets") return `<b>${p.name ? esc(p.name) : kind}</b><br>${kind}` +
-      (wet && p["fallback_" + s] ? red(`Floods ${SLR_LABEL[s]}`) + `<br>Nearest dry ${kind.toLowerCase()}: ${esc(p["fallback_" + s])}` +
-        (p["added_m_" + s] != null ? `, about ${fmt(p["added_m_" + s])} m further by street for the people it served` : "") : "");
+    if (f.layer.id === "assets" || f.layer.id === "nodry") return `<b>${p.name ? esc(p.name) : kind}</b><br>${kind}` +
+      (wet && p["flooded_" + s] ? red(`Floods ${SLR_LABEL[s]}`) + (p["fallback_" + s] ? `<br>Nearest dry fallback: ${esc(p["fallback_" + s])}` +
+        (p["added_m_" + s] != null ? `, about ${fmt(p["added_m_" + s])} m further by street for the people it served` : "") : "<br>No dry fallback reachable") +
+        (p["nodry_" + s] > 0 ? red(`${fmt(p["nodry_" + s])} households have no dry route to one`) : "") : "") + loadTip(p.name, s);
+    if (f.layer.id === "wetlands-fill") return `<b>Wetland</b><br>${esc(String(p.wetland_type).toLowerCase())}` + small(`${p.acres} acres of this type in the study area · MassDEP Wetlands (2005)`);
+    if (f.layer.id === "open-space-fill") return `<b>${esc(p.site_name || "Open space")}</b>` + (p.typelong ? `<br>${esc(p.typelong)}` : "") +
+      small([p.os_own_jur && `Jurisdiction: ${esc(p.os_own_jur)}`, p.acres != null && `${p.acres} acres in the study area`].filter(Boolean).join(" · "));
+    if (f.layer.id === "hexes") {
+      const per = (k) => { const a = p["p0_" + k], b = p["p1_" + k], d = p["chg_" + k]; return d == null ? "" :
+        `<br>${yrs(k)}: ${a.toFixed(1)}% → ${b.toFixed(1)}% canopy (${d >= 0 ? "+" : ""}${d.toFixed(1)} points)`; };
+      const periods = Object.keys(NS.hex).filter((k) => k.startsWith("canopy_")).map((k) => k.replace("canopy_", ""));
+      return state.on.heat ? `<b>${HEAT_WHAT} ${p.heat != null ? p.heat.toFixed(1) + " °F" : "not measured"}</b><br>${HEAT_AT}, July 2019 (Heat Watch)` + small(`Hex ${esc(p.hex_id)}`)
+        : `<b>Tree canopy</b>${periods.map(per).join("")}` + small(`Hex ${esc(p.hex_id)} · City of Boston Canopy Change Assessment`);
+    }
     if (f.layer.id === "stores") return `<b>${esc(p.name)}</b><br>${esc(p.type)}${wet && p["c" + s] ? red("Under water " + SLR_LABEL[s]) : ""}`;
-    const share = wet ? Math.round(p["share_" + s] * 100) : 0;
-    const txt = wet && p["s" + s] ? `Under water ${SLR_LABEL[s]}: ${share}% of the station area floods`
-      : share > 0 ? `Water at the edge ${SLR_LABEL[s]}: ${share}% of the station area floods` : "";
-    const cut = wet && p["status_" + s] === "cut off" ? red(`Cut off from the network ${SLR_LABEL[s]}`) : "";
-    const lost = wet && p["trips_lost_" + s] > 0 ? `<br>${fmt(p["trips_lost_" + s])} modelled weekday trips to or from here lose a path` : "";
-    const node = p.weight != null ? small(`Node weight ${p.weight.toFixed(2)} (draft)` + (p.starts != null ? ` · ${fmt(p.starts)} weekday trip starts` : "")) : "";
-    return `<b>${esc(p.name)}</b> · ${esc(p.lines)} Line` + (txt ? `<br>${txt}` : "") + cut + lost + node;
+    // stations: status in the chosen scenario, trips lost, and the node weight with its three parts
+    const st = wet ? p["status_" + s] : "open", share = wet ? Math.round(p["share_" + s] * 100) : 0;
+    const status = st === "flooded" ? red(`Flooded ${SLR_LABEL[s]}: ${share}% of the station area under water`)
+      : st === "cut off" ? `<br><span style="color:${C.cutoff}">Cut off ${SLR_LABEL[s]}: dry, but no track path to the main network</span>`
+      : `<br>Open ${SLR_LABEL[s]}` + (share > 0 ? ` (water reaches ${share}% of the station area)` : "");
+    const lost = wet ? `<br>Modelled weekday trips lost: ${fmt(p["trips_lost_" + s] || 0)}` +
+      (p["marg_" + s] > 0 ? `<br>Reopening this station alone would save ${fmt(p["marg_" + s])} of them network-wide` : "") : "";
+    const co = W.node_weights.transit_stations.coefficients, part = (k, lab) => p["rank_" + k] != null ? `${co[k]} × ${lab} rank ${p["rank_" + k].toFixed(2)}` : `${lab}: no data`;
+    const node = p.weight != null ? small(`Node weight ${p.weight.toFixed(2)} (draft) = ${part("ridership", "ridership")} + ${part("betweenness", "betweenness")} + ${part("no_car_share", "no-car")}` +
+      ` (ranks among ${D.stations.features.length} network stations; a missing part is left out and the rest rescaled)` +
+      `<br>${p.starts != null ? fmt(p.starts) + " weekday trip starts (" + esc(p.starts_source) + ")" : "no ridership data"}` +
+      (p.no_car_share != null ? ` · ${Math.round(p.no_car_share * 100)}% of households have no car (within ${W.node_weights.transit_stations.catchment_walk_m} m by street)` : "")) : "";
+    return `<b>${esc(p.name)}</b> · ${esc(p.lines)} Line` + status + lost + node;
   }
 
   // ------------------------------------------------------------------ wiring
@@ -379,7 +500,11 @@ function main(W) {
     $("#seg-lens").addEventListener("change", (e) => { state.lens = e.target.checked ? e.target.dataset.lens : "off"; apply(); });
     $("#panel-body").addEventListener("change", (e) => {
       const t = e.target, k = t.dataset.k;
-      if (t.type === "checkbox" && k) { state.on[k] = t.checked; apply(); }
+      if (t.type === "checkbox" && k) { state.on[k] = t.checked; if (k === "f21" || k === "f36") followFloods(); apply(); }
+    });
+    $("#panel-body").addEventListener("click", (e) => {
+      const b = e.target.closest("#seg-sc button"); if (!b) return;
+      state.sc = b.dataset.sc; followSwitch(); apply();
     });
     // one choice per group (parcel colour, tract colour); clicking the chosen one again clears it
     $("#panel-body").addEventListener("click", (e) => {

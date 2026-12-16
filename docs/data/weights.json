@@ -16,13 +16,13 @@
       "rationale": "The fuller claim: where high tide reaches with 36 in of rise, expected around the 2070s." },
     "expo": { "class": "natural", "in_data": true, "source": "City of Boston Assessing",
       "rationale": "How much of each parcel the water claims, so the flood reads parcel by parcel." },
-    "wetlands": { "class": "natural", "in_data": false, "source": "MassDEP Wetlands via MassGIS (proposed)",
+    "wetlands": { "class": "natural", "in_data": true, "source": "MassDEP Wetlands (2005) via MassGIS",
       "rationale": "Salt marsh and wetland are the natural system's own ground and its buffer against surge." },
-    "open_space": { "class": "natural", "in_data": false, "source": "Boston Open Space, Analyze Boston (proposed)",
+    "open_space": { "class": "natural", "in_data": true, "source": "City of Boston Open Space, Analyze Boston",
       "rationale": "Parks and open land can take water without losing their use." },
-    "tree_canopy": { "class": "natural", "in_data": false, "source": "Boston tree canopy or NLCD Tree Canopy (proposed)",
-      "rationale": "Canopy cools the ground and slows stormwater, so it measures how much of the natural system is still working." },
-    "heat": { "class": "natural", "in_data": false, "source": "Land surface temperature from Landsat (proposed)",
+    "tree_canopy": { "class": "natural", "in_data": true, "source": "City of Boston Canopy Change Assessment",
+      "rationale": "Canopy cools the ground and slows stormwater; where it is gained or lost shows whether the natural system is coming back or still retreating." },
+    "heat": { "class": "natural", "in_data": true, "source": "City of Boston Canopy Change Assessment (Heat Watch heat index)",
       "rationale": "Heat shows where paving has displaced the natural system's cooling." },
     "blueline": { "class": "urban", "in_data": true, "source": "MassGIS MBTA Rapid Transit",
       "rationale": "Rapid transit stations and lines are the network's spine; a flooded station cuts off everything that depends on it." },
@@ -123,8 +123,34 @@
     "method": "nearest named substation (straight line)"
   },
 
+  "natural_sources": {
+    "about": "Where the natural layers come from (python map/fetch_extra.py natural) and how each parcel reads them (map/natural.py, run inside `pipeline.py score`). Raw copies are in data/raw/natural/.",
+    "wetlands": { "name": "MassDEP Wetlands (2005): DEP Wetland Areas polygons", "publisher": "MassGIS",
+      "url": "https://services1.arcgis.com/hGdibHYSPO59RG1h/arcgis/rest/services/DEP_Wetlands/FeatureServer/1",
+      "type_field": "IT_VALDESC",
+      "about": "Clipped to the study area. Every MassDEP wetland type counts toward a parcel's wetland share, including coastal beach, tidal flat and open water." },
+    "open_space": { "name": "Open Space", "publisher": "City of Boston, Analyze Boston", "slug": "open-space",
+      "about": "Clipped to the study area. Every open space polygon counts toward a parcel's open space share." },
+    "hex": {
+      "canopy_2014_2019": { "name": "HEX Tree Canopy Change Metrics (2014-2019)", "publisher": "City of Boston (BostonGIS)",
+        "url": "https://services.arcgis.com/sFnw0xNflSi8J0uh/arcgis/rest/services/Tree_Canopy_Change_Metrics/FeatureServer/7",
+        "id_field": "GRID_ID", "start_pct": "TreeCano_2", "end_pct": "TreeCano_3", "change_pts": "Change_P_1" },
+      "canopy_2019_2024": { "name": "Hex Bins 25 Hectare Tree Metrics (2019-2024)", "publisher": "City of Boston Parks (BPRD)",
+        "url": "https://gisportal.boston.gov/arcgis/rest/services/BPRD/Tree_Canopy_Data_2024/FeatureServer/11",
+        "id_field": "hexagons_2", "start_pct": "treecano_2", "end_pct": "treecano_3", "change_pts": "change_p_1" },
+      "heat": { "name": "HEX Mean Heat Index", "publisher": "City of Boston (BostonGIS); Heat Watch by Museum of Science and Northeastern University",
+        "url": "https://services.arcgis.com/sFnw0xNflSi8J0uh/arcgis/rest/services/Heat_Metrics/FeatureServer/2",
+        "id_field": "GRID_ID", "value": "Mean_p2_HI",
+        "about": "July 2019 Heat Watch campaign: temperature and heat index in degrees F at 6 a.m. (Mean_am_T_, Mean_am_HI), 3 p.m. (Mean_p2_*) and 7 p.m. (Mean_ev_*). 'value' picks the one we use." }
+    },
+    "canopy_period_shown": "canopy_2019_2024",
+    "overprint": { "canopy_change_full_dot_pts": 5,
+      "about": "Overprint dot sizes. Canopy: a full dot is this many percentage points of gain (green ink) or loss (slate ink). Heat: dots run from the coolest to the hottest hex in the study area." },
+    "hex_assignment": "Each parcel takes the values of the hex that covers the largest part of it."
+  },
+
   "targets": {
-    "about": "The balance we want in each zone of the significance field. Natural share = pervious share of parcel area (1 - NLCD 2021 impervious); urban share = impervious share. Area-weighted over the parcels in the zone.",
+    "about": "The balance we want in each zone of the significance field, area-weighted over the parcels in the zone. Natural share = the share of parcel area that is pervious OR wetland OR open space, counted once: the part of a parcel inside any wetland or open space polygon (their union) counts in full, and on the rest of the parcel the pervious share is 1 - NLCD 2021 impervious, measured over that remainder. Urban share = NLCD 2021 impervious share of the whole parcel.",
     "seaward_band": { "zone": "nature", "natural_share_min": 0.7 },
     "critical_buffers": { "zone": "city", "urban_share_min": 0.7 }
   }

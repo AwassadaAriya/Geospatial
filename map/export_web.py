@@ -5,6 +5,7 @@ from pathlib import Path
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+import shapely
 from shapely.geometry import box
 from shapely.ops import linemerge, unary_union
 
@@ -67,6 +68,52 @@ def network_table(name, index=None):
     return t.set_index(index) if index else t
 
 
+def tidy(name):
+    """Fire companies are spelled 'Engine CO. 9, 2' in the city file; read 'Engine Co. 9, 2'."""
+    return name.replace(" CO. ", " Co. ") if isinstance(name, str) else name
+
+
+def network_layers(fb):
+    """Map layers for the network results (map/network.py), all per scenario:
+    links (track between stations, unusable when either end is flooded or cut off), fallback lines from each flooded
+    facility to its nearest dry one, load halos on the facilities that absorb its people, and a summary per scenario."""
+    st = network_table("stations.csv", index="id")
+    links = network_table("transit_links.csv")
+    links = gpd.GeoDataFrame(links, geometry=gpd.GeoSeries.from_wkt(links["wkt"]), crs=CRS)
+    links["line"] = links["line"].str.lower().where(links["line"].str.lower().isin(LINE_COLOURS), "other")
+    for sc in SCENARIOS:
+        down = st[f"status_{sc}"] != "open"
+        links[f"dead_{sc}"] = (links["a"].map(down) | links["b"].map(down)).astype(int)
+    fb = fb.copy()
+    fl = fb[fb["fallback_x"].notna()]
+    lines = gpd.GeoDataFrame(fl[["scenario", "group", "facility", "fallback", "added_m_median", "households_no_dry_route"]].assign(
+        facility=fl["facility"].map(tidy), fallback=fl["fallback"].map(tidy), scenario=fl["scenario"].astype(str)),
+        geometry=[shapely.LineString([(x0, y0), (x1, y1)]) for x0, y0, x1, y1 in fl[["x", "y", "fallback_x", "fallback_y"]].values], crs=CRS)
+    so = network_table("second_order_facilities.csv")
+    halo = gpd.GeoDataFrame(so[["scenario", "group", "to", "absorbs_from", "households_moved", "load_increase"]].assign(
+        to=so["to"].map(tidy), absorbs_from=so["absorbs_from"].map(tidy), scenario=so["scenario"].astype(str)),
+        geometry=gpd.points_from_xy(so.to_x, so.to_y), crs=CRS)
+    scen = json.loads((ROOT / "data" / "processed" / "network" / "transit_scenarios.json").read_text())
+    summary = {}
+    for sc in SCENARIOS:
+        m = st[f"marginal_trips_{sc}"]
+        best = m.idxmax() if m.notna().any() and m.max() > 0 else None
+        fire = fb[(fb["scenario"].astype(str) == sc) & (fb["group"] == "fire")]
+        summary[sc] = {"flooded": int((st[f"status_{sc}"] == "flooded").sum()), "cut_off": int((st[f"status_{sc}"] == "cut off").sum()),
+                       "trips_lost": int(scen[sc]["trips_lost"]), "trip_share_lost": scen[sc]["trip_share_lost"],
+                       "households_no_fire_route": int(fire["households_no_dry_route"].sum()),
+                       "fire_stations_flooded": int(len(fire)),
+                       "best_reopen": st.at[best, "name"] if best else None, "best_reopen_trips": int(m.max()) if best else 0}
+    # today: no flood extent, so nothing is flooded or cut off (the network as it runs now)
+    summary["0"] = {"flooded": 0, "cut_off": 0, "trips_lost": 0, "trip_share_lost": 0, "households_no_fire_route": 0,
+                    "fire_stations_flooded": 0, "best_reopen": None, "best_reopen_trips": 0}
+    print("  network summary:", summary)
+    return {"links": to_geojson(links, ["a", "b", "line"] + [f"dead_{sc}" for sc in SCENARIOS], tol=2.0),
+            "fallbacks": to_geojson(lines, ["scenario", "group", "facility", "fallback", "added_m_median", "households_no_dry_route"]),
+            "halos": to_geojson(halo, ["scenario", "group", "to", "absorbs_from", "households_moved", "load_increase"]),
+            "summary": summary}
+
+
 def main():
     d = load_all()
     aoi, parcels, floods, svi, assets = d["aoi"], d["scored"], d["floods"], d["svi"], d["assets"]
@@ -116,22 +163,18 @@ def main():
     lines = sub.dissolve("line").reset_index()[["line", "geometry"]]
     lines["geometry"] = lines.geometry.map(lambda g: linemerge(g) if g.geom_type == "MultiLineString" else g)
     write("blueline", to_geojson(lines, ["line"], tol=2.0))
-    st = gpd.read_parquet(RAW / "mbta_stops.parquet").rename(columns={"STATION": "name", "LINE": "lines"})
-    st = st[st.within(aoi_geom.buffer(150))].drop_duplicates("name").copy()
-    st["lines"] = st["lines"].str.title()
-    for sc, v in flood_share(st.geometry, floods).items():
-        st[f"share_{sc}"] = v
-        st[f"s{sc}"] = v >= STATION_MIN_SHARE
-    # node weight and flood consequence from map/network.py (nearest network station)
+    # stations are the nodes of the network in map/network.py: status, weight and its parts, trips lost per scenario
     net = network_table("stations.csv")
-    nst = gpd.GeoDataFrame(net, geometry=gpd.points_from_xy(net.x, net.y), crs=CRS)
-    j = gpd.sjoin_nearest(st[["geometry"]], nst[["weight", "status_21", "status_36", "trips_lost_21", "trips_lost_36", "starts", "geometry"]], max_distance=300)
-    j = j[~j.index.duplicated()]
-    for c in ["weight", "status_21", "status_36", "trips_lost_21", "trips_lost_36", "starts"]:
-        st[c] = j[c].reindex(st.index)
-    write("stations", to_geojson(st, ["name", "lines", "s21", "s36", "share_21", "share_36", "weight", "starts",
-                                      "status_21", "status_36", "trips_lost_21", "trips_lost_36"]))
-    print(f"  stations: {len(st)} | under water at 36in: {sorted(st.loc[st.s36, 'name'])}")
+    st = gpd.GeoDataFrame(net, geometry=gpd.points_from_xy(net.x, net.y), crs=CRS)
+    st = st[st.within(view)].copy()
+    st["lines"] = st["lines"].str.title()
+    for sc in SCENARIOS:
+        st[f"share_{sc}"] = st[f"flood_share_{sc}"]
+        st[f"marg_{sc}"] = st[f"marginal_trips_{sc}"]
+    write("stations", to_geojson(st, ["name", "lines", "weight", "rank_ridership", "rank_betweenness", "rank_no_car_share",
+                                      "starts", "starts_source", "betweenness", "no_car_share", "in_boston"]
+                                 + [f"{k}_{sc}" for sc in SCENARIOS for k in ("status", "share", "trips_lost", "marg")]))
+    print(f"  stations: {len(st)} network nodes | at +36 in: " + ", ".join(f"{k} {v}" for k, v in st["status_36"].value_counts().items()))
 
     # ---------------- electrical substations (team file: only the named rows are substations)
     subs = gpd.read_file(ROOT / "data" / "electrical-infrastructure" / "ElecSubstations.geojson").to_crs(CRS)
@@ -156,12 +199,39 @@ def main():
     j = gpd.sjoin_nearest(a[["asset_type", "geometry"]], fac[["name", "asset_type", "geometry"]].rename(columns={"name": "net_name", "asset_type": "net_type"}), max_distance=10)
     j = j[(j["asset_type"] == j["net_type"]) & ~j.index.duplicated()]
     a["net_name"] = j["net_name"].reindex(a.index)
+    for sc in SCENARIOS:
+        wet = fac[fac[f"flooded_{sc}"].astype(bool)]           # flooded in map/network.py, matched by location within 10 m
+        hit = gpd.sjoin_nearest(a[["geometry"]], wet[["geometry"]], max_distance=10)
+        a[f"flooded_{sc}"] = a.index.isin(hit.index)
     a["name"] = a["name"].fillna(a["net_name"])                 # e.g. fire stations get their engine company
     for sc in SCENARIOS:
         f = fb[fb["scenario"].astype(str) == sc].drop_duplicates("facility").set_index("facility")
         a[f"fallback_{sc}"] = a["net_name"].map(f["fallback"])
         a[f"added_m_{sc}"] = a["net_name"].map(f["added_m_median"])
-    write("assets", to_geojson(a, ["name", "asset_type"] + [f"{k}_{sc}" for sc in SCENARIOS for k in ("fallback", "added_m")]))
+        a[f"nodry_{sc}"] = a["net_name"].map(f["households_no_dry_route"]).where(a[f"flooded_{sc}"])
+    a["name"] = a["name"].map(tidy)
+    for sc in SCENARIOS:
+        a[f"fallback_{sc}"] = a[f"fallback_{sc}"].map(tidy)
+    write("assets", to_geojson(a, ["name", "asset_type"] + [f"{k}_{sc}" for sc in SCENARIOS for k in ("flooded", "fallback", "added_m", "nodry")]))
+    write("network", network_layers(fb))
+
+    # ---------------- natural layers (map/fetch_extra.py natural): wetlands, open space, canopy change and heat hexes
+    import natural
+    wet = natural.layer("wetlands")
+    if wet is not None:
+        wet = wet.dissolve("wetland_type").reset_index()          # one shape per type keeps the file small
+        wet["acres"] = (wet.area / 4046.86).round(1)
+        write("wetlands", to_geojson(wet, ["wetland_type", "acres"], tol=1.0))
+    os_ = natural.layer("open_space")
+    if os_ is not None:
+        os_ = os_.dissolve(["site_name", "typelong", "os_own_jur"], dropna=False).reset_index()
+        os_["acres"] = (os_.area / 4046.86).round(1)
+        write("open_space", to_geojson(os_, ["site_name", "typelong", "os_own_jur", "acres"], tol=1.0))
+    hx = natural.hex_table()
+    if hx is not None:
+        hx = hx.reset_index().clip(aoi)
+        hx = hx[hx.area > 1].copy()
+        write("hexes", to_geojson(hx, ["hex_id"] + [c for c in hx.columns if c.startswith(("p0_", "p1_", "chg_"))] + ["heat"], tol=1.0))
 
     # ---------------- ground: land outline, open water, flood extents trimmed to land, engraved shore lines
     land = gpd.read_parquet(RAW / "land_tracts.parquet")

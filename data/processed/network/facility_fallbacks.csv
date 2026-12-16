@@ -1,13 +1,13 @@
-scenario,group,facility,type,fallback,fallback_type,distance_to_fallback_m,added_m_median,households_served,households_no_dry_route,neighbourhoods
-21,fire,"Engine CO. 9, 2",fire_station,Engine CO. 5,fire_station,1632.0,491.0,6599,81,East Boston (318)
-21,fire,Fire Station,fire_station,"Engine CO. 8, 1",fire_station,267.0,54.0,195,0,North End (7)
-21,school_shelter,Mirabella Pool*,community_centre,Eliot Bldg,school,159.0,86.0,346,0,North End (12)
-36,fire,"Engine CO. 9, 2",fire_station,Engine CO. 5,fire_station,4351.0,3305.0,6599,1374,East Boston (261)
-36,fire,"Engine CO. 32, 9",fire_station,Engine CO. 50,fire_station,1537.0,655.0,2773,783,Charlestown (144)
-36,fire,Fire Station,fire_station,"Engine CO. 8, 1",fire_station,267.0,54.0,195,0,North End (7)
-36,school_shelter,Alighieri Bldg,school,Odonnell Bldg,school,,37.0,509,346,East Boston (5)
-36,school_shelter,Seaport Campus School,school,Charlestown High Bldg #1 -  Main,school,,320.0,1624,719,Charlestown (38)
-36,school_shelter,Paris Street Pool*,community_centre,Mckay Bldg,school,,414.0,661,529,East Boston (29)
-36,school_shelter,Paris Street,community_centre,,,,,137,137,
-36,school_shelter,Curley,community_centre,Perry Bldg,school,647.0,196.0,955,0,South Boston (32)
-36,school_shelter,Mirabella Pool*,community_centre,Eliot Bldg,school,159.0,86.0,346,0,North End (12)
+scenario,group,facility,type,x,y,fallback_x,fallback_y,fallback,fallback_type,distance_to_fallback_m,added_m_median,households_served,households_no_dry_route,neighbourhoods
+21,fire,"Engine CO. 9, 2",fire_station,237995.28250750288,902051.9492047806,238686.85991752046,903284.8656374036,Engine CO. 5,fire_station,1632.0,491.0,6599,81,East Boston (318)
+21,fire,Fire Station,fire_station,237094.44784421718,901890.4423963164,236808.23610516265,901793.0856213849,"Engine CO. 8, 1",fire_station,267.0,54.0,195,0,North End (7)
+21,school_shelter,Mirabella Pool*,community_centre,236710.51539968495,902123.7206977358,236789.5352153992,901828.8036948417,Eliot Bldg,school,159.0,86.0,346,0,North End (12)
+36,fire,"Engine CO. 9, 2",fire_station,237995.28250750288,902051.9492047806,238686.85991752046,903284.8656374036,Engine CO. 5,fire_station,4351.0,3305.0,6599,1374,East Boston (261)
+36,fire,"Engine CO. 32, 9",fire_station,235278.7206912826,903790.1227914232,236145.8986890526,902729.2654024588,Engine CO. 50,fire_station,1537.0,655.0,2773,783,Charlestown (144)
+36,fire,Fire Station,fire_station,237094.44784421718,901890.4423963164,236808.23610516265,901793.0856213849,"Engine CO. 8, 1",fire_station,267.0,54.0,195,0,North End (7)
+36,school_shelter,Alighieri Bldg,school,238057.18781759444,902442.6774931102,238047.4472984869,903166.8783109877,Odonnell Bldg,school,,37.0,509,346,East Boston (5)
+36,school_shelter,Seaport Campus School,school,237038.87422385722,902896.6707640263,236147.19521307165,903382.3393505894,Charlestown High Bldg #1 -  Main,school,,320.0,1624,719,Charlestown (38)
+36,school_shelter,Paris Street Pool*,community_centre,238142.94682536868,902539.491260429,238357.76377763477,902189.4132770898,Mckay Bldg,school,,414.0,661,529,East Boston (29)
+36,school_shelter,Paris Street,community_centre,238090.7760664944,902589.6912505949,,,,,,,137,137,
+36,school_shelter,Curley,community_centre,238286.78526425315,897739.4850329201,238718.92308476413,898064.516122955,Perry Bldg,school,647.0,196.0,955,0,South Boston (32)
+36,school_shelter,Mirabella Pool*,community_centre,236710.51539968495,902123.7206977358,236789.5352153992,901828.8036948417,Eliot Bldg,school,159.0,86.0,346,0,North End (12)

@@ -109,3 +109,8 @@ details summary { cursor: pointer; padding: 2px 0; }
   .maplibregl-ctrl-bottom-right { right: 8px; bottom: 44vh; }
   body:has(#panel.collapsed) .maplibregl-ctrl-bottom-right { right: 8px; bottom: 52px; }
 }
+
+/* network scenario summary, top of the legend card */
+#summary { margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid rgba(0,0,0,.08); font-size: 12px; line-height: 1.45; }
+#summary .sum-head { font-weight: 600; margin-bottom: 2px; }
+.sw.line.dash { border-top-style: dashed; }

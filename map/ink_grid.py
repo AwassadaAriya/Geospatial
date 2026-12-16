@@ -4,6 +4,7 @@ from pathlib import Path
 
 import geopandas as gpd
 import numpy as np
+import pandas as pd
 import shapely
 from pyproj import Transformer
 from scipy.spatial import cKDTree
@@ -88,6 +89,22 @@ def main():
     subs = subs[subs["NAME"].notna()].drop_duplicates("NAME")
     xy_of = lambda g: np.column_stack([g.geometry.representative_point().x, g.geometry.representative_point().y])
 
+    # natural layers (map/fetch_extra.py natural): polygons sampled like the flood, hex values looked up at the cell centre
+    import natural
+    NS = load_weights()["natural_sources"]
+    poly = {k: natural.union(natural.layer(k)) for k in ("wetlands", "open_space")}
+    for g in poly.values():
+        if g is not None:
+            shapely.prepare(g)
+    hexes = natural.hex_table()
+    meta = {}
+    if hexes is not None:
+        hx_tree = shapely.STRtree(hexes.geometry.values)
+        study = hexes[hexes.intersects(aoi_geom)]
+        meta["heat"] = [round(float(study["heat"].min()), 2), round(float(study["heat"].max()), 2)]
+        meta["canopy_full_pts"] = NS["overprint"]["canopy_change_full_dot_pts"]
+        chg_col = "chg_" + NS["canopy_period_shown"].replace("canopy_", "")
+
     levels = []
     for s in SPACINGS:
         c = hex_centres(aoi_geom.bounds, s)
@@ -122,6 +139,19 @@ def main():
         # significance field as two inks: how much nature leads, how much the city leads (they add up to 1)
         v["sig_n"] = share(1 - df["significance"].fillna(0.5))
         v["sig_c"] = share(df["significance"].fillna(0.5))
+        # natural: share of the 19 sample points inside wetland / open space; canopy change and heat of the hex
+        for k, g in poly.items():
+            if g is not None:
+                v[k] = np.mean([shapely.contains_xy(g, c[:, 0] + dx, c[:, 1] + dy) for dx, dy in offs], axis=0)
+        if hexes is not None:
+            ci, hi = hx_tree.query(shapely.points(c), predicate="within")
+            at = lambda col: pd.Series(hexes[col].values[hi], index=ci).groupby(level=0).first().reindex(range(n)).values
+            chg = at(chg_col)
+            v["canopy_gain"] = np.clip(np.nan_to_num(chg) / meta["canopy_full_pts"], 0, 1)
+            v["canopy_loss"] = np.clip(-np.nan_to_num(chg) / meta["canopy_full_pts"], 0, 1)
+            lo, top_h = meta["heat"]
+            heat = at("heat")                                   # coolest hex in the study area prints faintly, hottest full
+            v["heat"] = np.where(np.isnan(heat), 0, 0.1 + 0.9 * np.clip((heat - lo) / (top_h - lo), 0, 1))
         # point layers: a dot where the feature is
         v["stores"] = in_cell(c, xy_of(stores), s, store_w.values)
         v["assets"] = in_cell(c, xy_of(sites), s)
@@ -133,7 +163,7 @@ def main():
                        "v": {k: q(a) for k, a in v.items()}})
         print(f"  {s:>3} m grid: {n:>6} cells | with homes {int(has_home.sum())} | mean " + " ".join(f"{k}={np.mean(a):.2f}" for k, a in v.items()))
 
-    OUT.write_text("window.EB=window.EB||{};window.EB.ink=" + json.dumps({"levels": levels}, separators=(",", ":")) + ";")
+    OUT.write_text("window.EB=window.EB||{};window.EB.ink=" + json.dumps({"levels": levels, "meta": meta}, separators=(",", ":")) + ";")
     print(f"wrote {OUT} ({OUT.stat().st_size / 1e6:.2f} MB)")
 
 

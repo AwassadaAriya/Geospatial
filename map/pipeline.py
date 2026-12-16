@@ -297,6 +297,10 @@ def stage_score():
     public = feat["owner_type"].isin(rule["owner_types"])
     feat["unpave_candidate"] = public & (feat["impervious_frac"] >= rule["paved_min_share"])
     compare_methods(feat, public, rule["paved_min_share"])
+    # natural system per parcel: wetland, open space, canopy change, heat, natural share (map/natural.py)
+    import natural
+    feat = feat.join(natural.parcel_natural(feat, lambda g: nlcd_share(g, 2021)))
+    natural.report(feat)
     feat = feat.drop(columns=[c for c in feat.columns if c.startswith(("depth_", "wse_"))])
     feat.to_parquet(EXP / "parcels.parquet")
     feat.drop(columns="geometry").to_csv(EXP / "parcels.csv", index=False)

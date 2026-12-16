@@ -26,7 +26,8 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import dijkstra
 from scipy.spatial import cKDTree
 from shapely.geometry import MultiPoint
-from shapely.ops import linemerge, unary_union
+from shapely.geometry import LineString
+from shapely.ops import linemerge, substring, unary_union
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from load_data import ROOT, RAW, EXP, CRS, SCENARIOS, load_neighborhoods, load_scored, load_weights  # noqa: E402
@@ -154,13 +155,13 @@ def transit_graph(st):
             seq.sort(key=lambda x: x[0])
             for (d0, a), (d1, b) in zip(seq, seq[1:]):
                 if a != b and (not G.has_edge(a, b) or G[a][b]["length"] > d1 - d0):
-                    G.add_edge(a, b, length=d1 - d0, line=line)
+                    G.add_edge(a, b, length=d1 - d0, line=line, geom=substring(part, d0, d1))     # geom: for the map only
     for j in [n for n in G if isinstance(n, tuple)]:                 # contract junctions: join their neighbours directly
         nb = list(G[j])
         for a, b in combinations(nb, 2):
             L = G[j][a]["length"] + G[j][b]["length"]
             if a != b and (not G.has_edge(a, b) or G[a][b]["length"] > L):
-                G.add_edge(a, b, length=L, line=G[j][a]["line"])
+                G.add_edge(a, b, length=L, line=G[j][a]["line"], geom=unary_union([G[j][a]["geom"], G[j][b]["geom"]]))
         G.remove_node(j)
     # the line data has gaps (e.g. on the Green Line Medford branch): join the closest same-line stations across pieces
     while nx.number_connected_components(G) > 1:
@@ -170,7 +171,7 @@ def transit_graph(st):
                     if set(st.at[a, "lines"].split("/")) & set(st.at[b, "lines"].split("/"))), default=None)
         if best is None or best[0] > GAP_BRIDGE_M:
             print(f"  could not join {sorted(small)} to the network"); break
-        G.add_edge(best[1], best[2], length=best[0], line="gap in line data")
+        G.add_edge(best[1], best[2], length=best[0], line="gap in line data", geom=LineString([st.geometry[best[1]], st.geometry[best[2]]]))
         print(f"  joined a gap in the line data: {best[1]} - {best[2]} ({best[0]:.0f} m straight line)")
     return G
 
@@ -307,7 +308,7 @@ def part_a(W, floods, outline, streets):
     df = pd.DataFrame({"name": st["name"], "lines": st["lines"], "x": st.geometry.x, "y": st.geometry.y,
                        "starts": rid["starts"].round(0), "starts_source": rid["starts_source"],
                        "betweenness": btw.reindex(st.index).round(4), "no_car_share": nocar.round(3), "catchment": method,
-                       "weight": w.round(3), "in_boston": shapely.within(st.geometry.values, outline)})
+                       "weight": w.round(3), **{f"rank_{k}": terms[k].round(3) for k in terms.columns}, "in_boston": shapely.within(st.geometry.values, outline)})
     df["single_failure_trips"] = [round(trips_lost(G, rid["starts"], {n})[0]) for n in st.index]
     scen = {}
     for s in SCENARIOS:
@@ -325,7 +326,7 @@ def part_a(W, floods, outline, streets):
         print(f"  +{s} in: {len(closed)} flooded, {len(stranded)} cut off | {total:,.0f} of {all_trips:,.0f} modelled weekday trips lose a path"
               f" ({total / all_trips:.1%}) | largest connected piece {G.number_of_nodes()} -> {big} stations")
     df.index.name = "id"
-    edges = pd.DataFrame([(a, b, round(d["length"]), d["line"]) for a, b, d in G.edges(data=True)], columns=["a", "b", "length_m", "line"])
+    edges = pd.DataFrame([(a, b, round(d["length"]), d["line"], d["geom"].wkt) for a, b, d in G.edges(data=True)], columns=["a", "b", "length_m", "line", "wkt"])
     return df, edges, scen
 
 
@@ -369,6 +370,8 @@ def part_b(W, floods, streets):
                 added = (d1[mine][reach] - d0[mine][reach])
                 direct = d1[f["node"]] if np.isfinite(d1[f["node"]]) else np.nan
                 fac_rows.append({"scenario": s, "group": grp, "facility": f["name"], "type": f["asset_type"],
+                                 "x": f.geometry.x, "y": f.geometry.y,
+                                 "fallback_x": a.geometry[main].x if main is not None else None, "fallback_y": a.geometry[main].y if main is not None else None,
                                  "fallback": a.loc[main, "name"] if main is not None else None,
                                  "fallback_type": a.loc[main, "asset_type"] if main is not None else None,
                                  "distance_to_fallback_m": round(direct) if np.isfinite(direct) else None,
@@ -378,11 +381,12 @@ def part_b(W, floods, streets):
                                  "neighbourhoods": "; ".join(f"{h} ({c})" for h, c in pd.Series(streets.hood[mine][reach]).value_counts().head(4).items() if h)})
                 for to_i, hh_moved in load.items():
                     dep_rows.append({"scenario": s, "group": grp, "from": f["name"], "to": a.loc[to_i, "name"], "to_type": a.loc[to_i, "asset_type"],
+                                     "to_x": a.geometry[to_i].x, "to_y": a.geometry[to_i].y,
                                      "households_moved": round(float(hh_moved)),
                                      "to_households_before": round(float(hh[node_fac0.values == to_i].sum()))})
     fac = pd.DataFrame(fac_rows)
     dep = pd.DataFrame(dep_rows)
-    second = (dep.groupby(["scenario", "group", "to", "to_type"]).agg(absorbs_from=("from", lambda x: "; ".join(sorted(set(x)))),
+    second = (dep.groupby(["scenario", "group", "to", "to_type", "to_x", "to_y"]).agg(absorbs_from=("from", lambda x: "; ".join(sorted(set(x)))),
               households_moved=("households_moved", "sum"), households_before=("to_households_before", "first")).reset_index()
               if len(dep) else pd.DataFrame())
     if len(second):

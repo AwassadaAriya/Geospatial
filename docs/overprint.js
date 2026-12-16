@@ -5,9 +5,17 @@ window.Overprint = (function () {
   // colours follow the class in docs/data/weights.json: natural = cool (blues, greens), urban = warm and dark
   // (reds, browns, near-black), contested = one orange accent; the "data behind the weights" keep muted violets
   let pavedMin = null;     // set by configure() from contested_rule.paved_min_share in weights.json
+  let heat = [0, 0], canopyFull = 1;     // set by configure() from ink.js meta (map/ink_grid.py): heat range, canopy points for a full dot
+  const pts = (v) => (Math.round(v / 9 * canopyFull * 2) / 2).toFixed(1) + (v >= 9 ? "+" : "");
   const INKS = [
     { k: "f21", label: "High tide at +21 in (2050s)", color: "#2b9ed8", tip: (v) => `${about(v)} of this spot under water` },
     { k: "f36", label: "High tide at +36 in (2070s)", color: "#a9ddf3", tip: (v) => `${about(v)} of this spot under water` },   // lighter: the wider extent, underneath +21 in
+    { k: "wetlands", label: "Wetlands", color: "#178a86", tip: (v) => `${about(v)} of this spot is wetland` },
+    { k: "open_space", label: "Open space", color: "#5e9f4f", tip: (v) => `${about(v)} of this spot is open space` },
+    { k: "canopy_gain", follows: "tree_canopy", label: "Tree canopy gained", color: "#2b7a3d", tip: (v) => `canopy gained: about ${pts(v)} points of hex area` },
+    { k: "canopy_loss", follows: "tree_canopy", label: "Tree canopy lost", color: "#3e5871", tip: (v) => `canopy lost: about ${pts(v)} points of hex area` },
+    { k: "heat", get label() { return `Summer heat, larger = hotter (${heat[0]}-${heat[1]} °F)`; }, color: "#2f6f80",
+      tip: (v) => `heat index about ${(heat[0] + (v / 9 - 0.1) / 0.9 * (heat[1] - heat[0])).toFixed(1)} °F` },
     { k: "expo", byTide: true, label: "Flood exposure, share of parcels under water", color: "#1f4fa3", tip: (v) => `${about(v)} of parcel area under water` },
     { k: "assets", label: "Critical facilities", color: "#c62828", tip: () => "Critical facility here" },
     { k: "stores", label: "Food stores, larger = supermarket", color: "#8d4b2f", tip: (v) => v >= 9 ? "Supermarket here" : v >= 6 ? "Grocer here" : "Convenience store here" },
@@ -24,7 +32,11 @@ window.Overprint = (function () {
     { k: "transit", label: "Workers who commute by transit", color: "#8a6f9e", tip: level },
     { k: "noveh", label: "Households with no car", color: "#a993c4", tip: level },
   ];
-  const configure = (W) => { pavedMin = W.contested_rule.paved_min_share; };
+  const configure = (W, meta) => {
+    pavedMin = W.contested_rule.paved_min_share;
+    if (meta.heat) heat = meta.heat;
+    if (meta.canopy_full_pts) canopyFull = meta.canopy_full_pts;
+  };
   const LEVEL_ZOOMS = [11.7, 13.3];                     // below the first: 200 m grid; between: 100 m; above: 50 m
   // each ink prints slightly out of register, as on a real press
   const OFFSET = INKS.reduce((o, ink, i) => { const a = i * 2.4; o[ink.k] = [Math.cos(a), Math.sin(a)]; return o; }, {});

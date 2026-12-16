@@ -208,13 +208,69 @@ def fetch_ridership():
         print(f"GTFS stops: {g.kind.value_counts().to_dict()}")
 
 
+# ---------------- natural system layers (weights.json "natural_sources"), saved under data/raw/natural/
+NATURAL = RAW / "natural"
+REFRESH = False                 # set by --refresh: fetch the natural layers again even if cached
+
+
+def cached(p):
+    return p.exists() and not REFRESH
+
+
+def fetch_natural():
+    """Wetlands (MassGIS), open space (Analyze Boston), canopy change and heat on the city's 25 ha hex grid."""
+    import io
+    from load_data import load_aoi, load_weights
+    src = load_weights()["natural_sources"]
+    NATURAL.mkdir(parents=True, exist_ok=True); CACHE.mkdir(exist_ok=True)
+    aoi = load_aoi()
+    bbox = tuple(aoi.to_crs(4326).total_bounds)
+
+    p = NATURAL / "wetlands.parquet"
+    if not cached(p):
+        s = src["wetlands"]
+        g = to_crs_clip(arcgis_all(s["url"], bbox=bbox, page=200), aoi)
+        g = g.rename(columns={s["type_field"]: "wetland_type"})
+        g.to_parquet(p); print(f"wetlands: {len(g)} polygons | {g['wetland_type'].value_counts().to_dict()}")
+
+    p = NATURAL / "open_space.parquet"
+    if not cached(p):
+        s = src["open_space"]
+        pkg = S.get("https://data.boston.gov/api/3/action/package_show", params={"id": s["slug"]}, timeout=60).json()["result"]
+        url = [r["url"] for r in pkg["resources"] if (r.get("format") or "").lower() == "geojson"][0]
+        raw = CACHE / "open_space.geojson"
+        if REFRESH and raw.exists():
+            raw.unlink()
+        g = to_crs_clip(gpd.read_file(io.BytesIO(_download(url, raw).read_bytes())), aoi)
+        g.to_parquet(p); print(f"open space: {len(g)} polygons in the study area")
+
+    for key, s in src["hex"].items():          # canopy change periods and heat, all on the same hex grid
+        p = NATURAL / f"{key}.parquet"
+        if not cached(p):
+            g = arcgis_all(s["url"], page=200).to_crs(CRS)
+            g = g.rename(columns={s["id_field"]: "hex_id"})
+            g.to_parquet(p); print(f"{key}: {len(g)} hexes")
+
+
+def to_crs_clip(g, aoi):
+    g = g.to_crs(CRS)
+    g["geometry"] = g.geometry.make_valid()
+    return g.clip(aoi).explode(index_parts=False).loc[lambda d: d.geom_type.isin(["Polygon", "MultiPolygon"])].reset_index(drop=True)
+
+
 if __name__ == "__main__":
+    args = sys.argv[1:]
+    REFRESH = "--refresh" in args
+    steps = [a for a in args if a != "--refresh"]       # e.g. `python map/fetch_extra.py natural --refresh`; none = all
     RAW.mkdir(parents=True, exist_ok=True)
-    fetch_snap()
-    fetch_tracts(COMMUTE_URL, "commute_tracts", "B08301")
-    fetch_tracts(VEHICLES_URL, "vehicles_tracts", "B08201")
-    fetch_land()
-    fetch_mbta()
-    fetch_streets()
-    fetch_ridership()
+    if not steps or "base" in steps:
+        fetch_snap()
+        fetch_tracts(COMMUTE_URL, "commute_tracts", "B08301")
+        fetch_tracts(VEHICLES_URL, "vehicles_tracts", "B08201")
+        fetch_land()
+        fetch_mbta()
+        fetch_streets()
+        fetch_ridership()
+    if not steps or "natural" in steps:
+        fetch_natural()
     print("done ->", RAW)

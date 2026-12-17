@@ -239,6 +239,7 @@ function main(W) {
   function renderStory() {
     const n = state.step, st = n && STEPS[n - 1];
     $("#step-title").textContent = st ? st.title : "Your own view";
+    $("#step-title").classList.toggle("long", (st ? st.title : "").length > 22);   // long titles step down a size so they hold two lines
     $("#step-text").textContent = st ? st.text() : ""; $("#step-text").hidden = !st;
     const closing = st && st.closing ? st.closing() : "";
     $("#step-closing").hidden = !closing; $("#step-closing").textContent = closing;
@@ -246,6 +247,9 @@ function main(W) {
     $("#step-dots").innerHTML = STEPS.map((s, i) => `<li><button type="button" data-step="${i + 1}" class="${n === i + 1 ? "on" : ""}" title="${esc(s.title)}" aria-label="Step ${i + 1}: ${esc(s.title)}"${n === i + 1 ? ' aria-current="step"' : ""}>${i + 1}</button></li>`).join("");
     $("#step-back").disabled = !!n && n <= 1;
     $("#step-next").disabled = !!n && n >= STEPS.length;
+    const to = n ? Math.min(n + 1, STEPS.length) : lastStep;           // outside the story, Next returns to the last step seen
+    $("#next-kicker").hidden = !!n;   // inside the story the pill shows only the next title; outside it says where it leads
+    $("#next-title").textContent = STEPS[to - 1].title;
   }
 
   // ------------------------------------------------------------------ helpers
@@ -536,9 +540,7 @@ function main(W) {
     };
     $("#controls").innerHTML = CLASSES.map(([c, name]) => {
       const keys = Object.keys(W.layers).filter((k) => W.layers[k].class === c);
-      const sw = c === "urban" ? `<div class="field"><div class="seg" id="seg-sc" role="group" aria-label="Flood scenario">` +
-        SCEN.map((s) => `<button data-sc="${s}">${{ 0: "Today", 21: "+21 in", 36: "+36 in" }[s]}</button>`).join("") + `</div></div>` : "";
-      return keys.length ? `<div class="grp"><div class="cls-head" title="${esc(W.classes[c])}"><span class="cls-dot ${c}"></span>${name}</div>${sw}${keys.map(item).join("")}</div>` : "";
+      return keys.length ? `<div class="grp"><div class="cls-head" title="${esc(W.classes[c])}"><span class="cls-dot ${c}"></span>${name}</div>${keys.map(item).join("")}</div>` : "";
     }).join("");
     $("#controls-data").innerHTML = TRACT_KEYS.map((k) =>
       `<label class="chk" title="${esc(W.weight_inputs[k].rationale)}"><input type="radio" name="tf" value="${k}" data-group="tf"> ${INPUT_UI[k]}</label>`).join("");
@@ -583,7 +585,7 @@ function main(W) {
     $("#site-cards").hidden = !on; $("#site-detail").hidden = !on || !siteSel;
     if (!on) return;
     $("#site-cards").innerHTML = SITE_F.map((f) => { const p = f.properties;
-      return `<button type="button" class="site-card ${p.intervention}${siteSel === p.rank ? " on" : ""}" data-rank="${p.rank}"><span class="num">${p.rank}</span>` +
+      return `<button type="button" class="site-card ${p.intervention}${siteSel === p.rank ? " on" : ""}" data-rank="${p.rank}" title="${esc(p.name)}"><span class="num">${p.rank}</span>` +
         `<span class="nm">${esc(p.name)}</span><span class="iv">${esc(p.intervention_name)} · ${p.ha.toFixed(1)} ha</span></button>`; }).join("");
     const f = siteSel && SITE_F.find((x) => x.properties.rank === siteSel); if (!f) return;
     const p = f.properties, imgs = IMG[p.intervention] || [], cap = "Team render";
@@ -894,8 +896,8 @@ function main(W) {
       const t = e.target, k = t.dataset.k;
       if (t.type === "checkbox" && k) { leaveStory(); state.on[k] = t.checked; if (k === "f21" || k === "f36") followFloods(); apply(); }
     });
-    $("#panel-body").addEventListener("click", (e) => {
-      const b = e.target.closest("#seg-sc button"); if (!b) return;
+    $("#seg-sc").addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
       leaveStory(); state.sc = b.dataset.sc; followSwitch(); apply();
     });
     // one choice per group (parcel colour, tract colour); clicking the chosen one again clears it

@@ -3,7 +3,7 @@
 Aniruddha Kulkarni, Manini Banerjee, Awassada Ariyaphuttarat
 Generative Ground (geospatial intelligence), Master in Design Engineering, Harvard Graduate School of Design
 
-Live site: [SITE URL]
+Live site: https://ceding-ground.vercel.app
 
 Ceding Ground is a map site about Boston's inner waterfront as the sea rises. We started from this research question: how is urbanization changing Boston's capacity to buffer heat and stormwater, and how does this change overlap with areas projected to experience sea-level-rise inundation? Working through the data shifted the question. Two systems claim the same ground. The natural system (shore, wetlands, open space, the tide itself) is moving back onto land the city filled and paved. The urban system (stations, fire stations, schools, the streets between them) depends on that same land. The site asks where the city should hold its ground, where it should give ground back to the water, and what each choice costs. It walks through the evidence in a short guided story, then lets the visitor make those choices with a protect tool and see the five sites where we would build.
 
